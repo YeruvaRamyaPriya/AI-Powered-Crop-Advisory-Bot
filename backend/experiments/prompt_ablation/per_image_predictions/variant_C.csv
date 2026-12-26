@@ -1,0 +1,96 @@
+image_filename,actual_crop,predicted_crop,top2_crop,top3_crop,top1_similarity,top2_similarity,similarity_margin,relative_softmax_score,negative_anchor_score,matched_negative_anchor,acceptance_status,rejection_reason,classification_result,top3_correct
+chilli_03.jpg,Chilli,Chilli,Tomato,Potato,0.2806,0.2764,0.0042,0.6039,0.1619,non_catalog_ornamental_plant,rejected,below_min_similarity_margin;below_confidence_threshold,correct,true
+chilli_14.jpg,Chilli,Chilli,Tomato,Curry Leaf,0.303,0.2201,0.0829,0.9996,0.1541,non_plant_background_or_object,accepted,,correct,true
+chilli_15.jpg,Chilli,Chilli,Tomato,Pigeon Pea,0.3247,0.2154,0.1093,1.0,0.1184,non_plant_background_or_object,accepted,,correct,true
+chilli_16.jpg,Chilli,Chilli,Tomato,Curry Leaf,0.3287,0.1897,0.139,1.0,0.1703,non_plant_background_or_object,accepted,,correct,true
+chilli_17.jpg,Chilli,Chilli,Cotton,Maize,0.225,0.1563,0.0687,0.9963,0.0921,blurry_or_unclear_photo,rejected,below_min_raw_similarity,correct,true
+chilli_18.jpg,Chilli,Chilli,Maize,Cotton,0.2865,0.1714,0.1151,1.0,0.148,non_catalog_ornamental_plant,accepted,,correct,true
+chilli_19.jpg,Chilli,Chilli,Tomato,Pigeon Pea,0.334,0.1832,0.1508,1.0,0.1496,non_plant_background_or_object,accepted,,correct,true
+chilli_20.jpg,Chilli,Chilli,Curry Leaf,Tomato,0.3296,0.1665,0.1631,1.0,0.156,non_plant_background_or_object,accepted,,correct,true
+chilli_21.jpg,Chilli,Chilli,Curry Leaf,Tomato,0.3275,0.1855,0.142,1.0,0.1137,non_plant_background_or_object,accepted,,correct,true
+chilli_22.jpg,Chilli,Chilli,Curry Leaf,Pigeon Pea,0.288,0.1636,0.1244,1.0,0.0634,non_plant_background_or_object,accepted,,correct,true
+chilli_23.jpg,Chilli,Chilli,Tomato,Green Gram,0.2501,0.1927,0.0574,0.9939,0.1269,non_plant_background_or_object,accepted,,correct,true
+neem_01.jpg,Neem,Neem,Curry Leaf,Potato,0.3087,0.2449,0.0638,0.9983,0.1949,wild_weed_or_mixed_foliage,accepted,,correct,true
+neem_02.jpg,Neem,Neem,Curry Leaf,Tomato,0.2867,0.2192,0.0675,0.9985,0.1367,non_catalog_ornamental_plant,accepted,,correct,true
+neem_03.jpg,Neem,Mango,Neem,Guava,0.2623,0.2177,0.0446,0.9886,0.077,non_plant_background_or_object,accepted,,incorrect,true
+neem_04.jpg,Neem,Neem,Mango,Curry Leaf,0.234,0.186,0.048,0.9867,0.1851,non_catalog_ornamental_plant,rejected,below_min_raw_similarity,correct,true
+neem_05.jpg,Neem,Neem,Curry Leaf,Guava,0.2471,0.2346,0.0125,0.7724,0.1585,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+neem_06.jpg,Neem,Neem,Curry Leaf,Tulsi,0.2944,0.2092,0.0852,0.9998,0.1334,blurry_or_unclear_photo,accepted,,correct,true
+neem_07.jpg,Neem,Mango,Guava,Papaya,0.2033,0.1664,0.0369,0.9415,0.1303,blurry_or_unclear_photo,rejected,below_min_raw_similarity,incorrect,false
+neem_08.jpg,Neem,Neem,Potato,Curry Leaf,0.2669,0.1491,0.1178,1.0,0.0781,blurry_or_unclear_photo,accepted,,correct,true
+neem_09.jpg,Neem,Neem,Papaya,Curry Leaf,0.2665,0.2021,0.0644,0.9972,0.2066,non_catalog_ornamental_plant,accepted,,correct,true
+neem_10.jpg,Neem,Guava,Neem,Mango,0.2467,0.18,0.0667,0.9983,0.0441,wild_weed_or_mixed_foliage,rejected,below_min_raw_similarity,incorrect,true
+neem_11.jpg,Neem,Neem,Curry Leaf,Potato,0.2949,0.1811,0.1138,1.0,0.0957,wild_weed_or_mixed_foliage,accepted,,correct,true
+neem_12.jpg,Neem,Mango,Guava,Neem,0.1723,0.1507,0.0216,0.8621,0.0831,non_plant_background_or_object,rejected,below_min_raw_similarity;below_min_similarity_margin,incorrect,true
+okra_01.jpg,Okra,Okra,Cotton,Sunflower,0.3267,0.2248,0.1019,1.0,0.1283,non_catalog_ornamental_plant,accepted,,correct,true
+okra_02.jpg,Okra,Okra,Papaya,Cotton,0.2441,0.2201,0.024,0.906,0.1802,non_plant_background_or_object,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+okra_03.jpg,Okra,Okra,Cotton,Groundnut,0.3324,0.2551,0.0773,0.9996,0.0971,non_catalog_ornamental_plant,accepted,,correct,true
+okra_04.jpg,Okra,Okra,Tomato,Tobacco,0.2086,0.1722,0.0364,0.942,0.1001,non_plant_background_or_object,rejected,below_min_raw_similarity,correct,true
+okra_05.jpg,Okra,Neem,Okra,Papaya,0.2329,0.2067,0.0262,0.9061,0.221,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,incorrect,true
+okra_06.jpg,Okra,Okra,Cotton,Sunflower,0.2921,0.2113,0.0808,0.9996,0.0956,non_plant_background_or_object,accepted,,correct,true
+okra_07.jpg,Okra,Okra,Cotton,Sunflower,0.3164,0.1851,0.1313,1.0,0.0673,wild_weed_or_mixed_foliage,accepted,,correct,true
+okra_08.jpg,Okra,Okra,Cotton,Pigeon Pea,0.3009,0.2348,0.0661,0.9986,0.1059,non_catalog_ornamental_plant,accepted,,correct,true
+okra_12.jpg,Okra,Okra,Cotton,Papaya,0.3212,0.2343,0.0869,0.9998,0.0829,non_catalog_ornamental_plant,accepted,,correct,true
+okra_13.jpg,Okra,Okra,Cotton,Tobacco,0.3313,0.2256,0.1057,1.0,0.1429,non_catalog_ornamental_plant,accepted,,correct,true
+okra_14.jpg,Okra,Okra,Cotton,Papaya,0.3137,0.2393,0.0744,0.9993,0.1576,non_catalog_ornamental_plant,accepted,,correct,true
+okra_15.jpg,Okra,Okra,Cotton,Sunflower,0.282,0.2258,0.0562,0.9964,0.121,non_catalog_ornamental_plant,accepted,,correct,true
+out_of_catalog_01.jpg,out_of_catalog,Mango,Neem,Chilli,0.1551,0.1508,0.0043,0.5522,0.2041,non_catalog_ornamental_plant,rejected,out_of_catalog_or_background_anchor_matched;below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,out_of_catalog rejected,n/a
+out_of_catalog_02.jpg,out_of_catalog,Mango,Papaya,Maize,0.1982,0.1906,0.0076,0.5339,0.266,non_catalog_ornamental_plant,rejected,out_of_catalog_or_background_anchor_matched;below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,out_of_catalog rejected,n/a
+out_of_catalog_03.jpg,out_of_catalog,Okra,Maize,Mango,0.1579,0.157,0.0009,0.4249,0.1994,non_catalog_ornamental_plant,rejected,out_of_catalog_or_background_anchor_matched;below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,out_of_catalog rejected,n/a
+out_of_catalog_04.jpg,out_of_catalog,Guava,Tulsi,Citrus,0.1919,0.1662,0.0257,0.7684,0.0941,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_05.jpg,out_of_catalog,Cotton,Guava,Tobacco,0.1702,0.141,0.0292,0.9301,0.058,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_06.jpg,out_of_catalog,Curry Leaf,Neem,Guava,0.199,0.1811,0.0179,0.7848,0.1198,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_07.jpg,out_of_catalog,Sunflower,Tomato,Okra,0.1474,0.1417,0.0057,0.3866,0.1408,non_catalog_ornamental_plant,rejected,out_of_catalog_or_background_anchor_matched;below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,out_of_catalog rejected,n/a
+out_of_catalog_09.jpg,out_of_catalog,Neem,Potato,Tomato,0.1889,0.1716,0.0173,0.7156,0.1387,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_11.jpg,out_of_catalog,Sorghum,Sugarcane,Cabbage,0.1806,0.1656,0.015,0.7812,0.1484,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_12.jpg,out_of_catalog,Sorghum,Sugarcane,Rice,0.1729,0.1712,0.0017,0.4382,0.1446,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,out_of_catalog rejected,n/a
+out_of_catalog_13.jpg,out_of_catalog,Okra,Black Gram,Cotton,0.1404,0.1145,0.0259,0.8848,0.1389,blurry_or_unclear_photo,rejected,out_of_catalog_or_background_anchor_matched;below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+out_of_catalog_14.jpg,out_of_catalog,Guava,Citrus,Tobacco,0.1817,0.1541,0.0276,0.9187,0.0839,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,out_of_catalog rejected,n/a
+papaya_01.jpg,Papaya,Papaya,Tobacco,Mango,0.2716,0.1952,0.0764,0.9992,0.1246,non_plant_background_or_object,accepted,,correct,true
+papaya_03.jpg,Papaya,Papaya,Okra,Cabbage,0.2798,0.2172,0.0626,0.9948,0.1946,non_plant_background_or_object,accepted,,correct,true
+papaya_04.jpg,Papaya,Papaya,Okra,Mango,0.321,0.2158,0.1052,1.0,0.2131,blurry_or_unclear_photo,accepted,,correct,true
+papaya_05.jpg,Papaya,Papaya,Okra,Cabbage,0.2893,0.1921,0.0972,0.9999,0.1439,non_catalog_ornamental_plant,accepted,,correct,true
+papaya_06.jpg,Papaya,Papaya,Okra,Groundnut,0.2668,0.213,0.0538,0.9937,0.1622,blurry_or_unclear_photo,accepted,,correct,true
+papaya_07.jpg,Papaya,Papaya,Okra,Cabbage,0.2761,0.2301,0.046,0.9889,0.2128,blurry_or_unclear_photo,accepted,,correct,true
+papaya_09.jpg,Papaya,Papaya,Mango,Okra,0.2935,0.2319,0.0616,0.995,0.1606,non_catalog_ornamental_plant,accepted,,correct,true
+papaya_10.jpg,Papaya,Papaya,Okra,Cabbage,0.3015,0.1968,0.1047,1.0,0.1605,blurry_or_unclear_photo,accepted,,correct,true
+papaya_12.jpg,Papaya,Papaya,Banana,Cabbage,0.2452,0.2202,0.025,0.9217,0.1377,non_plant_background_or_object,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+papaya_13.jpg,Papaya,Papaya,Okra,Cabbage,0.2162,0.1967,0.0195,0.8481,0.1173,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+papaya_14.jpg,Papaya,Papaya,Maize,Banana,0.3055,0.2371,0.0684,0.9975,0.22,non_catalog_ornamental_plant,accepted,,correct,true
+papaya_15.jpg,Papaya,Papaya,Okra,Cabbage,0.2938,0.2724,0.0214,0.895,0.1448,blurry_or_unclear_photo,rejected,below_min_similarity_margin,correct,true
+rice_01.jpg,Rice,Rice,Maize,Sorghum,0.2248,0.1496,0.0752,0.9983,0.1031,non_catalog_ornamental_plant,rejected,below_min_raw_similarity,correct,true
+rice_02.jpg,Rice,Rice,Wheat,Mustard,0.2613,0.205,0.0563,0.9962,0.135,wild_weed_or_mixed_foliage,accepted,,correct,true
+rice_03.jpg,Rice,Rice,Coconut,Neem,0.2479,0.1758,0.0721,0.9991,0.1495,non_plant_background_or_object,rejected,below_min_raw_similarity,correct,true
+rice_04.jpg,Rice,Rice,Wheat,Mustard,0.2823,0.2008,0.0815,0.9994,0.2215,wild_weed_or_mixed_foliage,accepted,,correct,true
+rice_05.jpg,Rice,Rice,Pigeon Pea,Maize,0.2577,0.181,0.0767,0.9988,0.1741,non_catalog_ornamental_plant,accepted,,correct,true
+rice_08.jpg,Rice,Rice,Maize,Wheat,0.2245,0.1817,0.0428,0.9827,0.1196,blurry_or_unclear_photo,rejected,below_min_raw_similarity,correct,true
+rice_09.jpg,Rice,Rice,Mustard,Sorghum,0.2099,0.1724,0.0375,0.9694,0.1006,non_catalog_ornamental_plant,rejected,below_min_raw_similarity,correct,true
+rice_11.jpg,Rice,Rice,Mustard,Cauliflower,0.2791,0.1847,0.0944,0.9999,0.1067,wild_weed_or_mixed_foliage,accepted,,correct,true
+rice_12.jpg,Rice,Rice,Neem,Maize,0.2329,0.2325,0.0004,0.4881,0.2148,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,correct,true
+rice_13.jpg,Rice,Rice,Maize,Cauliflower,0.234,0.2069,0.0271,0.9039,0.1058,non_catalog_ornamental_plant,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+rice_14.jpg,Rice,Rice,Maize,Wheat,0.2096,0.1841,0.0255,0.8878,0.1521,wild_weed_or_mixed_foliage,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+rice_15.jpg,Rice,Rice,Sorghum,Neem,0.2515,0.1902,0.0613,0.9978,0.1208,non_catalog_ornamental_plant,accepted,,correct,true
+tomato_04.jpg,Tomato,Tomato,Sunflower,Papaya,0.2449,0.2296,0.0153,0.8054,0.193,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+tomato_05.jpg,Tomato,Tomato,Potato,Pigeon Pea,0.217,0.1936,0.0234,0.8852,0.1649,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+tomato_06.jpg,Tomato,Tomato,Okra,Potato,0.3044,0.2449,0.0595,0.9953,0.1078,blurry_or_unclear_photo,accepted,,correct,true
+tomato_07.jpg,Tomato,Tomato,Potato,Cabbage,0.2944,0.2604,0.034,0.9675,0.1763,blurry_or_unclear_photo,accepted,,correct,true
+tomato_08.jpg,Tomato,Tomato,Potato,Chickpea,0.2747,0.2367,0.038,0.9782,0.1102,blurry_or_unclear_photo,accepted,,correct,true
+tomato_09.jpg,Tomato,Tomato,Potato,Brinjal,0.3025,0.264,0.0385,0.9792,0.1604,non_plant_background_or_object,accepted,,correct,true
+tomato_11.jpg,Tomato,Tomato,Chilli,Potato,0.2593,0.2147,0.0446,0.9792,0.1429,non_catalog_ornamental_plant,accepted,,correct,true
+tomato_12.jpg,Tomato,Tulsi,Okra,Tomato,0.2012,0.2006,0.0006,0.2,0.1531,non_plant_background_or_object,rejected,below_min_raw_similarity;below_min_similarity_margin;below_confidence_threshold,incorrect,true
+tomato_13.jpg,Tomato,Tomato,Potato,Chilli,0.3072,0.279,0.0282,0.9433,0.1252,non_plant_background_or_object,rejected,below_min_similarity_margin,correct,true
+tomato_14.jpg,Tomato,Tomato,Brinjal,Potato,0.2722,0.2502,0.022,0.8708,0.1085,non_catalog_ornamental_plant,rejected,below_min_similarity_margin,correct,true
+tomato_15.jpg,Tomato,Tomato,Potato,Curry Leaf,0.2872,0.1984,0.0888,0.9998,0.0822,blurry_or_unclear_photo,accepted,,correct,true
+tomato_16.jpg,Tomato,Tomato,Potato,Chickpea,0.315,0.2538,0.0612,0.9978,0.1089,blurry_or_unclear_photo,accepted,,correct,true
+wheat_01.jpg,Wheat,Wheat,Rice,Pearl Millet,0.2026,0.1529,0.0497,0.9864,0.0912,blurry_or_unclear_photo,rejected,below_min_raw_similarity,correct,true
+wheat_03.jpg,Wheat,Wheat,Rice,Pearl Millet,0.2825,0.1836,0.0989,0.9999,0.1268,blurry_or_unclear_photo,accepted,,correct,true
+wheat_04.jpg,Wheat,Wheat,Rice,Pearl Millet,0.2802,0.2096,0.0706,0.9991,0.1147,blurry_or_unclear_photo,accepted,,correct,true
+wheat_05.jpg,Wheat,Wheat,Rice,Maize,0.2874,0.1839,0.1035,0.9999,0.116,blurry_or_unclear_photo,accepted,,correct,true
+wheat_06.jpg,Wheat,Rice,Wheat,Maize,0.2767,0.2503,0.0264,0.9307,0.1709,non_plant_background_or_object,rejected,below_min_similarity_margin,incorrect,true
+wheat_07.jpg,Wheat,Wheat,Maize,Pigeon Pea,0.2705,0.1706,0.0999,0.9999,0.1197,blurry_or_unclear_photo,accepted,,correct,true
+wheat_09.jpg,Wheat,Rice,Wheat,Coconut,0.2251,0.171,0.0541,0.9954,0.1119,blurry_or_unclear_photo,rejected,below_min_raw_similarity,incorrect,true
+wheat_10.jpg,Wheat,Wheat,Rice,Maize,0.2691,0.2021,0.067,0.9987,0.1351,non_catalog_ornamental_plant,accepted,,correct,true
+wheat_12.jpg,Wheat,Wheat,Rice,Maize,0.2655,0.2048,0.0607,0.9977,0.1129,non_plant_background_or_object,accepted,,correct,true
+wheat_13.jpg,Wheat,Wheat,Rice,Sorghum,0.2365,0.2238,0.0127,0.7501,0.1005,blurry_or_unclear_photo,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+wheat_14.jpg,Wheat,Wheat,Rice,Pearl Millet,0.2281,0.2174,0.0107,0.7228,0.1824,non_plant_background_or_object,rejected,below_min_raw_similarity;below_min_similarity_margin,correct,true
+wheat_15.jpg,Wheat,Wheat,Rice,Pigeon Pea,0.272,0.2234,0.0486,0.991,0.1426,blurry_or_unclear_photo,accepted,,correct,true

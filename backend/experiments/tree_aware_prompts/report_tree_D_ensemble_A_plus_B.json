@@ -1,0 +1,140 @@
+{
+  "variant_key": "tree_D_ensemble_A_plus_B",
+  "variant_label": "Tree-Exp D: Prompt ensemble (50/50 L2-normalized embedding average of A + B)",
+  "strategy_description": "Unit-normalized average of general prompt (A) and growth-form-aware prompt (B) embeddings for the organ_specific slot",
+  "dataset_dir": "dataset\\labeled_dataset",
+  "plant_part": "whole_plant",
+  "thresholds": {
+    "confidence_threshold": 0.7,
+    "min_raw_similarity": 0.25,
+    "min_similarity_margin": 0.03,
+    "negative_anchor_margin": 0.01,
+    "out_of_catalog_check_enabled": true,
+    "calibration_status": "experimental_uncalibrated"
+  },
+  "counts": {
+    "in_catalog_images": 83,
+    "out_of_catalog_images": 12,
+    "skipped_invalid_images": 0
+  },
+  "metrics": {
+    "top1_accuracy": 0.8916,
+    "top3_accuracy": 0.9759,
+    "accepted_in_catalog_count": 62,
+    "accepted_top1_precision": 0.9516,
+    "false_acceptance_rate_wrong_species": 0.3333,
+    "false_acceptance_rate_out_of_catalog": 0.0,
+    "overall_false_acceptance_rate": 0.1429,
+    "false_rejection_rate_overall": 0.253,
+    "false_rejection_rate_among_top1_correct": 0.2027
+  },
+  "similarity_margin_distribution": {
+    "all_in_catalog": {
+      "count": 83,
+      "min": 0.006,
+      "p10": 0.0212,
+      "median": 0.066,
+      "mean": 0.0707,
+      "p90": 0.1257,
+      "max": 0.1768
+    },
+    "top1_correct": {
+      "count": 74,
+      "min": 0.006,
+      "p10": 0.0278,
+      "median": 0.0685,
+      "mean": 0.0753,
+      "p90": 0.1287,
+      "max": 0.1768
+    },
+    "top1_incorrect": {
+      "count": 9,
+      "min": 0.008,
+      "p10": 0.0123,
+      "median": 0.0183,
+      "mean": 0.0324,
+      "p90": 0.0689,
+      "max": 0.0863
+    }
+  },
+  "per_crop_breakdown": {
+    "Chilli": {
+      "total": 11,
+      "top1_correct": 10,
+      "top3_correct": 11,
+      "accepted": 9,
+      "top1_accuracy": 0.9091
+    },
+    "Neem": {
+      "total": 12,
+      "top1_correct": 8,
+      "top3_correct": 10,
+      "accepted": 7,
+      "top1_accuracy": 0.6667
+    },
+    "Okra": {
+      "total": 12,
+      "top1_correct": 11,
+      "top3_correct": 12,
+      "accepted": 11,
+      "top1_accuracy": 0.9167
+    },
+    "Papaya": {
+      "total": 12,
+      "top1_correct": 12,
+      "top3_correct": 12,
+      "accepted": 10,
+      "top1_accuracy": 1.0
+    },
+    "Rice": {
+      "total": 12,
+      "top1_correct": 12,
+      "top3_correct": 12,
+      "accepted": 7,
+      "top1_accuracy": 1.0
+    },
+    "Tomato": {
+      "total": 12,
+      "top1_correct": 11,
+      "top3_correct": 12,
+      "accepted": 9,
+      "top1_accuracy": 0.9167
+    },
+    "Wheat": {
+      "total": 12,
+      "top1_correct": 10,
+      "top3_correct": 12,
+      "accepted": 9,
+      "top1_accuracy": 0.8333
+    }
+  },
+  "confusion_matrix": {
+    "Chilli": {
+      "Tomato": 1,
+      "Chilli": 10
+    },
+    "Neem": {
+      "Neem": 8,
+      "Mango": 3,
+      "Guava": 1
+    },
+    "Okra": {
+      "Okra": 11,
+      "Neem": 1
+    },
+    "Papaya": {
+      "Papaya": 12
+    },
+    "Rice": {
+      "Rice": 12
+    },
+    "Tomato": {
+      "Tomato": 11,
+      "Potato": 1
+    },
+    "Wheat": {
+      "Wheat": 10,
+      "Rice": 2
+    }
+  }
+}

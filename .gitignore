@@ -1,0 +1,46 @@
+# Environment secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+*.auth_secret
+*.pem
+*.key
+
+# Python & virtual environments
+backend/venv/
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Frontend dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+
+# Private farmer workspace SQLite DB, user uploads & tokens
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Auto-downloaded HuggingFace / OpenCLIP model caches (>400 MB each)
+backend/app/ai_models/weights_cache/
+backend/knowledge_base/model_cache/
+
+# Raw training datasets (>3 GB) and raw NIPHM PDF corpus (>400 MB)
+backend/dataset/disease_sources/
+backend/dataset/multicrop_disease/
+backend/dataset/disease_splits/
+backend/dataset/multicrop_splits/
+backend/knowledge_base/documents/*.pdf
+backend/knowledge_base/processed/
+
+# Logs, IDE & OS metadata
+*.log
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

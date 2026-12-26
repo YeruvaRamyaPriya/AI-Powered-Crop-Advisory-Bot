@@ -1,0 +1,756 @@
+{
+  "model_version": "multicrop_v1_phase5_calibrated",
+  "selected_experiment": "efficientnet_b0_hierarchical_field_aug",
+  "head_type": "hierarchical",
+  "architecture": "efficientnet_b0",
+  "supported_crops": [
+    "Black Gram",
+    "Chilli",
+    "Citrus",
+    "Cotton",
+    "Groundnut",
+    "Sugarcane",
+    "Tomato"
+  ],
+  "experimental_crops": [
+    "Banana",
+    "Guava",
+    "Maize",
+    "Onion",
+    "Potato",
+    "Rice",
+    "Wheat"
+  ],
+  "class_count": 91,
+  "classes": {
+    "Banana___Cordana_Leaf_Spot": {
+      "crop": "Banana",
+      "disease": "Cordana Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Banana___Healthy": {
+      "crop": "Banana",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Banana___Pestalotiopsis_Leaf_Spot": {
+      "crop": "Banana",
+      "disease": "Pestalotiopsis Leaf Spot",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Banana___Sigatoka_Leaf_Spot": {
+      "crop": "Banana",
+      "disease": "Sigatoka Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Banana___Xanthomonas_Wilt": {
+      "crop": "Banana",
+      "disease": "Xanthomonas Wilt",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Black_Gram___Anthracnose": {
+      "crop": "Black Gram",
+      "disease": "Anthracnose",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Black_Gram___Healthy": {
+      "crop": "Black Gram",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Black_Gram___Leaf_Crinkle": {
+      "crop": "Black Gram",
+      "disease": "Leaf Crinkle",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Black_Gram___Powdery_Mildew": {
+      "crop": "Black Gram",
+      "disease": "Powdery Mildew",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Black_Gram___Yellow_Mosaic_Virus": {
+      "crop": "Black Gram",
+      "disease": "Yellow Mosaic Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Chilli___Broad_Bean_Wilt_Virus_2": {
+      "crop": "Chilli",
+      "disease": "Broad Bean Wilt Virus 2",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Chilli___Cercospora_Leaf_Spot": {
+      "crop": "Chilli",
+      "disease": "Cercospora Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Chilli___Flood_Stress": {
+      "crop": "Chilli",
+      "disease": "Flood Stress",
+      "is_healthy": false,
+      "category_type": "abiotic"
+    },
+    "Chilli___Healthy": {
+      "crop": "Chilli",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Chilli___Mites_and_Thrips_Pest": {
+      "crop": "Chilli",
+      "disease": "Mites and Thrips (Pest)",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Chilli___Nutritional_Deficiency": {
+      "crop": "Chilli",
+      "disease": "Nutritional Deficiency",
+      "is_healthy": false,
+      "category_type": "nutrient_deficiency"
+    },
+    "Chilli___Powdery_Mildew": {
+      "crop": "Chilli",
+      "disease": "Powdery Mildew",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Anthracnose": {
+      "crop": "Citrus",
+      "disease": "Anthracnose",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Bacterial_Blight": {
+      "crop": "Citrus",
+      "disease": "Bacterial Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Black_Spot": {
+      "crop": "Citrus",
+      "disease": "Black Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Citrus_Canker": {
+      "crop": "Citrus",
+      "disease": "Citrus Canker",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Citrus_Greening_HLB": {
+      "crop": "Citrus",
+      "disease": "Citrus Greening (HLB)",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Curl_Virus": {
+      "crop": "Citrus",
+      "disease": "Curl Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Dry_Leaf": {
+      "crop": "Citrus",
+      "disease": "Dry Leaf",
+      "is_healthy": false,
+      "category_type": "abiotic"
+    },
+    "Citrus___Healthy": {
+      "crop": "Citrus",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Citrus___Nutrient_Deficiency": {
+      "crop": "Citrus",
+      "disease": "Nutrient Deficiency",
+      "is_healthy": false,
+      "category_type": "nutrient_deficiency"
+    },
+    "Citrus___Sooty_Mould": {
+      "crop": "Citrus",
+      "disease": "Sooty Mould",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Citrus___Spider_Mites_Pest": {
+      "crop": "Citrus",
+      "disease": "Spider Mites (Pest)",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+      "crop": "Maize",
+      "disease": "Gray Leaf Spot (Cercospora)",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Corn_(maize)___Common_rust_": {
+      "crop": "Maize",
+      "disease": "Common Rust",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Corn_(maize)___Northern_Leaf_Blight": {
+      "crop": "Maize",
+      "disease": "Northern Leaf Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Corn_(maize)___healthy": {
+      "crop": "Maize",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Cotton___Bacterial_Blight": {
+      "crop": "Cotton",
+      "disease": "Bacterial Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Cotton___Healthy": {
+      "crop": "Cotton",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Cotton___Herbicide_Growth_Damage": {
+      "crop": "Cotton",
+      "disease": "Herbicide Growth Damage",
+      "is_healthy": false,
+      "category_type": "abiotic"
+    },
+    "Cotton___Leaf_Curl_Virus": {
+      "crop": "Cotton",
+      "disease": "Leaf Curl Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Cotton___Leaf_Hopper_Jassids_Pest": {
+      "crop": "Cotton",
+      "disease": "Leaf Hopper / Jassids (Pest)",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Cotton___Leaf_Reddening": {
+      "crop": "Cotton",
+      "disease": "Leaf Reddening",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Cotton___Leaf_Variegation": {
+      "crop": "Cotton",
+      "disease": "Leaf Variegation",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Groundnut___Alternaria_Leaf_Spot": {
+      "crop": "Groundnut",
+      "disease": "Alternaria Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Groundnut___Healthy": {
+      "crop": "Groundnut",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Groundnut___Leaf_Spot": {
+      "crop": "Groundnut",
+      "disease": "Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Groundnut___Rosette_Virus": {
+      "crop": "Groundnut",
+      "disease": "Rosette Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Groundnut___Rust": {
+      "crop": "Groundnut",
+      "disease": "Rust",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Guava___Healthy": {
+      "crop": "Guava",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Guava___Phytophthora_Blight": {
+      "crop": "Guava",
+      "disease": "Phytophthora Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Guava___Red_Rust": {
+      "crop": "Guava",
+      "disease": "Red Rust",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Guava___Scab": {
+      "crop": "Guava",
+      "disease": "Scab",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Guava___Styler_Root_Disease": {
+      "crop": "Guava",
+      "disease": "Styler & Root Disease",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Onion___Healthy": {
+      "crop": "Onion",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Onion___Iris_Yellow_Virus": {
+      "crop": "Onion",
+      "disease": "Iris Yellow Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Onion___Stemphylium_Colletotrichum_Blight": {
+      "crop": "Onion",
+      "disease": "Stemphylium & Colletotrichum Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Potato___Early_blight": {
+      "crop": "Potato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Potato___Late_blight": {
+      "crop": "Potato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Potato___healthy": {
+      "crop": "Potato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Rice___Bacterial_Blight": {
+      "crop": "Rice",
+      "disease": "Bacterial Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Rice___Brown_Spot": {
+      "crop": "Rice",
+      "disease": "Brown Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Rice___Healthy": {
+      "crop": "Rice",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Rice___Leaf_Scald": {
+      "crop": "Rice",
+      "disease": "Leaf Scald",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Rice___Rice_Blast": {
+      "crop": "Rice",
+      "disease": "Rice Blast",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Rice___Rice_Leaffolder_Pest": {
+      "crop": "Rice",
+      "disease": "Rice Leaffolder (Pest)",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Rice___Rice_Stripes": {
+      "crop": "Rice",
+      "disease": "Rice Stripes",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Rice___Rice_Tungro": {
+      "crop": "Rice",
+      "disease": "Rice Tungro",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Banded_Chlorosis": {
+      "crop": "Sugarcane",
+      "disease": "Banded Chlorosis",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Brown_Rust": {
+      "crop": "Sugarcane",
+      "disease": "Brown Rust",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Brown_Spot": {
+      "crop": "Sugarcane",
+      "disease": "Brown Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Dried_Leaf": {
+      "crop": "Sugarcane",
+      "disease": "Dried Leaf",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Grassy_Shoot": {
+      "crop": "Sugarcane",
+      "disease": "Grassy Shoot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Healthy": {
+      "crop": "Sugarcane",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Sugarcane___Pokkah_Boeng": {
+      "crop": "Sugarcane",
+      "disease": "Pokkah Boeng",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Sett_Rot": {
+      "crop": "Sugarcane",
+      "disease": "Sett Rot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Smut": {
+      "crop": "Sugarcane",
+      "disease": "Smut",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Viral_Disease": {
+      "crop": "Sugarcane",
+      "disease": "Viral Disease",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Sugarcane___Yellow_Leaf_Disease": {
+      "crop": "Sugarcane",
+      "disease": "Yellow Leaf Disease",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Bacterial_spot": {
+      "crop": "Tomato",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Blossom_End_Rot_Abiotic": {
+      "crop": "Tomato",
+      "disease": "Blossom End Rot (Abiotic)",
+      "is_healthy": false,
+      "category_type": "abiotic"
+    },
+    "Tomato___Early_blight": {
+      "crop": "Tomato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Excess_Nitrogen_Nutritional": {
+      "crop": "Tomato",
+      "disease": "Excess Nitrogen (Nutritional)",
+      "is_healthy": false,
+      "category_type": "nutrient_deficiency"
+    },
+    "Tomato___Helicoverpa_Fruit_Borer_Pest": {
+      "crop": "Tomato",
+      "disease": "Helicoverpa Fruit Borer (Pest)",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Tomato___Late_blight": {
+      "crop": "Tomato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Leaf_Mold": {
+      "crop": "Tomato",
+      "disease": "Leaf Mold",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Septoria_leaf_spot": {
+      "crop": "Tomato",
+      "disease": "Septoria Leaf Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Spider_mites Two-spotted_spider_mite": {
+      "crop": "Tomato",
+      "disease": "Two-spotted Spider Mites",
+      "is_healthy": false,
+      "category_type": "pest"
+    },
+    "Tomato___Sunburn_Abiotic": {
+      "crop": "Tomato",
+      "disease": "Sunburn (Abiotic)",
+      "is_healthy": false,
+      "category_type": "abiotic"
+    },
+    "Tomato___Target_Spot": {
+      "crop": "Tomato",
+      "disease": "Target Spot",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+      "crop": "Tomato",
+      "disease": "Yellow Leaf Curl Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___Tomato_mosaic_virus": {
+      "crop": "Tomato",
+      "disease": "Mosaic Virus",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Tomato___healthy": {
+      "crop": "Tomato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Wheat___Healthy": {
+      "crop": "Wheat",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "category_type": "healthy"
+    },
+    "Wheat___Septoria_Leaf_Blotch": {
+      "crop": "Wheat",
+      "disease": "Septoria Leaf Blotch",
+      "is_healthy": false,
+      "category_type": "disease"
+    },
+    "Wheat___Stripe_Yellow_Rust": {
+      "crop": "Wheat",
+      "disease": "Stripe (Yellow) Rust",
+      "is_healthy": false,
+      "category_type": "disease"
+    }
+  },
+  "temperature_by_crop": {
+    "Banana": 1.0,
+    "Black Gram": 1.0,
+    "Chilli": 1.0,
+    "Citrus": 1.0,
+    "Cotton": 1.0,
+    "Groundnut": 1.0,
+    "Guava": 1.0,
+    "Maize": 1.0,
+    "Onion": 1.0,
+    "Potato": 1.0,
+    "Rice": 1.0,
+    "Sugarcane": 1.0,
+    "Tomato": 1.0,
+    "Wheat": 1.0
+  },
+  "ood_method": "domain_robust_hybrid (logit_energy_p02 + cosine_floor_0.30)",
+  "ood_energy_thresholds": {
+    "Banana": 2.1953,
+    "Black Gram": 2.4139,
+    "Chilli": 3.0299,
+    "Citrus": 3.5156,
+    "Cotton": 2.5452,
+    "Groundnut": 2.2616,
+    "Guava": 2.3745,
+    "Maize": 2.8907,
+    "Onion": 1.169,
+    "Potato": 1.7353,
+    "Rice": 2.3834,
+    "Sugarcane": 3.7335,
+    "Tomato": 3.5829,
+    "Wheat": 1.5926
+  },
+  "ood_cosine_floor": 0.3,
+  "crop_support_registry": {
+    "Banana": {
+      "status": "experimental",
+      "test_support": 328,
+      "test_accuracy": 0.8933,
+      "test_macro_f1": 0.8947,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "moderate_metrics (acc=0.8933, f1=0.8947)"
+    },
+    "Black Gram": {
+      "status": "supported",
+      "test_support": 151,
+      "test_accuracy": 0.9868,
+      "test_macro_f1": 0.9859,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=151, test_acc=0.9868, macro_f1=0.9859."
+    },
+    "Chilli": {
+      "status": "supported",
+      "test_support": 696,
+      "test_accuracy": 0.931,
+      "test_macro_f1": 0.8689,
+      "domains": [
+        "field_and_controlled",
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=696, test_acc=0.931, macro_f1=0.8689."
+    },
+    "Citrus": {
+      "status": "supported",
+      "test_support": 311,
+      "test_accuracy": 0.9486,
+      "test_macro_f1": 0.9563,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=311, test_acc=0.9486, macro_f1=0.9563."
+    },
+    "Cotton": {
+      "status": "supported",
+      "test_support": 318,
+      "test_accuracy": 0.9748,
+      "test_macro_f1": 0.9722,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=318, test_acc=0.9748, macro_f1=0.9722."
+    },
+    "Groundnut": {
+      "status": "supported",
+      "test_support": 252,
+      "test_accuracy": 0.9841,
+      "test_macro_f1": 0.9828,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=252, test_acc=0.9841, macro_f1=0.9828."
+    },
+    "Guava": {
+      "status": "experimental",
+      "test_support": 78,
+      "test_accuracy": 0.9744,
+      "test_macro_f1": 0.9724,
+      "domains": [
+        "field_leaf_and_fruit"
+      ],
+      "reason": "small_test_support (78 < 150)"
+    },
+    "Maize": {
+      "status": "experimental",
+      "test_support": 577,
+      "test_accuracy": 0.9705,
+      "test_macro_f1": 0.959,
+      "domains": [
+        "controlled_lab"
+      ],
+      "reason": "controlled_lab_training_only (unseen field domain gap on PlantDoc)"
+    },
+    "Onion": {
+      "status": "experimental",
+      "test_support": 119,
+      "test_accuracy": 0.8403,
+      "test_macro_f1": 0.7759,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "small_test_support (119 < 150); moderate_metrics (acc=0.8403, f1=0.7759)"
+    },
+    "Potato": {
+      "status": "experimental",
+      "test_support": 323,
+      "test_accuracy": 0.9938,
+      "test_macro_f1": 0.9896,
+      "domains": [
+        "controlled_lab"
+      ],
+      "reason": "controlled_lab_training_only (unseen field domain gap on PlantDoc)"
+    },
+    "Rice": {
+      "status": "experimental",
+      "test_support": 741,
+      "test_accuracy": 0.8934,
+      "test_macro_f1": 0.827,
+      "domains": [
+        "field_leaf",
+        "mixed_field_and_lab"
+      ],
+      "reason": "moderate_metrics (acc=0.8934, f1=0.827)"
+    },
+    "Sugarcane": {
+      "status": "supported",
+      "test_support": 802,
+      "test_accuracy": 0.99,
+      "test_macro_f1": 0.9912,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "Field-domain training included, support=802, test_acc=0.99, macro_f1=0.9912."
+    },
+    "Tomato": {
+      "status": "supported",
+      "test_support": 3244,
+      "test_accuracy": 0.9605,
+      "test_macro_f1": 0.9118,
+      "domains": [
+        "controlled_lab",
+        "field_tomato_tom2024"
+      ],
+      "reason": "Field-domain training included, support=3244, test_acc=0.9605, macro_f1=0.9118."
+    },
+    "Wheat": {
+      "status": "experimental",
+      "test_support": 60,
+      "test_accuracy": 0.9833,
+      "test_macro_f1": 0.983,
+      "domains": [
+        "field_leaf"
+      ],
+      "reason": "small_test_support (60 < 150)"
+    }
+  },
+  "dataset": {
+    "name": "Multi-Crop Verified Open Agricultural Compilation (PlantVillage + 16 CC BY 4.0 Datasets)",
+    "license": "CC BY-SA 3.0 / CC BY 4.0 (see dataset/multicrop_audit_report.json)"
+  }
+}

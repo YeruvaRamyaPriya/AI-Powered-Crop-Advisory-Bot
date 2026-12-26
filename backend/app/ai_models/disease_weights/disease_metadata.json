@@ -1,0 +1,151 @@
+{
+  "model_version": "plantvillage_v1",
+  "architecture": "efficientnet_b0",
+  "dataset": {
+    "name": "PlantVillage (spMohanty/PlantVillage-Dataset, raw/color subset)",
+    "license": "CC BY-SA 3.0",
+    "field_benchmark": "PlantDoc (pratikkayal/PlantDoc-Dataset, CC BY 4.0)",
+    "train_images": 16900,
+    "val_images": 3623,
+    "test_images": 3620
+  },
+  "supported_crops": [
+    "Maize",
+    "Potato",
+    "Tomato"
+  ],
+  "default_confidence_threshold": 0.6,
+  "default_min_margin": 0.15,
+  "input_size": 224,
+  "classes": [
+    {
+      "index": 0,
+      "class_key": "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+      "crop": "Maize",
+      "disease_name": "Gray Leaf Spot (Cercospora)",
+      "is_healthy": false
+    },
+    {
+      "index": 1,
+      "class_key": "Corn_(maize)___Common_rust_",
+      "crop": "Maize",
+      "disease_name": "Common Rust",
+      "is_healthy": false
+    },
+    {
+      "index": 2,
+      "class_key": "Corn_(maize)___Northern_Leaf_Blight",
+      "crop": "Maize",
+      "disease_name": "Northern Leaf Blight",
+      "is_healthy": false
+    },
+    {
+      "index": 3,
+      "class_key": "Corn_(maize)___healthy",
+      "crop": "Maize",
+      "disease_name": "Healthy",
+      "is_healthy": true
+    },
+    {
+      "index": 4,
+      "class_key": "Potato___Early_blight",
+      "crop": "Potato",
+      "disease_name": "Early Blight",
+      "is_healthy": false
+    },
+    {
+      "index": 5,
+      "class_key": "Potato___Late_blight",
+      "crop": "Potato",
+      "disease_name": "Late Blight",
+      "is_healthy": false
+    },
+    {
+      "index": 6,
+      "class_key": "Potato___healthy",
+      "crop": "Potato",
+      "disease_name": "Healthy",
+      "is_healthy": true
+    },
+    {
+      "index": 7,
+      "class_key": "Tomato___Bacterial_spot",
+      "crop": "Tomato",
+      "disease_name": "Bacterial Spot",
+      "is_healthy": false
+    },
+    {
+      "index": 8,
+      "class_key": "Tomato___Early_blight",
+      "crop": "Tomato",
+      "disease_name": "Early Blight",
+      "is_healthy": false
+    },
+    {
+      "index": 9,
+      "class_key": "Tomato___Late_blight",
+      "crop": "Tomato",
+      "disease_name": "Late Blight",
+      "is_healthy": false
+    },
+    {
+      "index": 10,
+      "class_key": "Tomato___Leaf_Mold",
+      "crop": "Tomato",
+      "disease_name": "Leaf Mold",
+      "is_healthy": false
+    },
+    {
+      "index": 11,
+      "class_key": "Tomato___Septoria_leaf_spot",
+      "crop": "Tomato",
+      "disease_name": "Septoria Leaf Spot",
+      "is_healthy": false
+    },
+    {
+      "index": 12,
+      "class_key": "Tomato___Spider_mites Two-spotted_spider_mite",
+      "crop": "Tomato",
+      "disease_name": "Two-spotted Spider Mites",
+      "is_healthy": false
+    },
+    {
+      "index": 13,
+      "class_key": "Tomato___Target_Spot",
+      "crop": "Tomato",
+      "disease_name": "Target Spot",
+      "is_healthy": false
+    },
+    {
+      "index": 14,
+      "class_key": "Tomato___Tomato_Yellow_Leaf_Curl_Virus",
+      "crop": "Tomato",
+      "disease_name": "Yellow Leaf Curl Virus",
+      "is_healthy": false
+    },
+    {
+      "index": 15,
+      "class_key": "Tomato___Tomato_mosaic_virus",
+      "crop": "Tomato",
+      "disease_name": "Mosaic Virus",
+      "is_healthy": false
+    },
+    {
+      "index": 16,
+      "class_key": "Tomato___healthy",
+      "crop": "Tomato",
+      "disease_name": "Healthy",
+      "is_healthy": true
+    }
+  ],
+  "held_out_test_summary": {
+    "global_17class_accuracy": 0.9807,
+    "macro_f1": 0.9752,
+    "crop_conditioned_accuracy": 0.9809
+  },
+  "plantdoc_field_summary": {
+    "global_17class_accuracy": 0.2472,
+    "macro_f1": 0.1587,
+    "crop_conditioned_accuracy": 0.3111
+  }
+}

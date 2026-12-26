@@ -1,0 +1,450 @@
+[
+  {
+    "plant_name": "Rice",
+    "scientific_name": "Oryza sativa",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Oryza sativa",
+    "aliases": ["Paddy", "Asian rice", "Dhan"],
+    "category": "cereal_crop",
+    "organ_notes": {
+      "whole_plant": "flooded or upland paddy cereal grass clump with slender culms",
+      "leaf": "narrow linear parallel-veined grass leaf blade with rough margin and ligule",
+      "flower": "branched spreading spikelet panicle",
+      "fruit": "drooping panicle of golden or green rice grains in husks",
+      "stem": "hollow jointed cylindrical paddy culm"
+    }
+  },
+  {
+    "plant_name": "Wheat",
+    "scientific_name": "Triticum aestivum",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Triticum aestivum",
+    "aliases": ["Bread wheat", "Gehu"],
+    "category": "cereal_crop",
+    "organ_notes": {
+      "whole_plant": "erect cereal grass crop forming tillers",
+      "leaf": "slender flat cereal grass blade with clasping auricles",
+      "flower": "terminal spike inflorescence",
+      "fruit": "dense bearded wheat ear spike packed with grains",
+      "stem": "slender straw-colored cereal stem with nodes"
+    }
+  },
+  {
+    "plant_name": "Maize",
+    "scientific_name": "Zea mays",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Zea mays",
+    "aliases": ["Corn", "Makka"],
+    "category": "cereal_crop",
+    "organ_notes": {
+      "whole_plant": "tall broad-leaved corn plant with central stalk",
+      "leaf": "wide arching strap-like leaf with prominent pale central midrib",
+      "flower": "branching apical male tassel and silky female ear shoots",
+      "fruit": "husked corn cob bearing rows of yellow or white kernels",
+      "stem": "thick solid jointed corn stalk with brace roots"
+    }
+  },
+  {
+    "plant_name": "Sorghum",
+    "scientific_name": "Sorghum bicolor",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Sorghum bicolor",
+    "aliases": ["Jowar", "Great millet", "Milo"],
+    "category": "millet_cereal",
+    "organ_notes": {
+      "whole_plant": "tall cane-like sorghum plant resembling maize without ear husks",
+      "leaf": "long broad glossy leaf blade with waxy bloom and central midrib",
+      "flower": "compact terminal panicle inflorescence",
+      "fruit": "dense oval panicle cluster of round sorghum seeds",
+      "stem": "tall sturdy pithy cane-like stalk"
+    }
+  },
+  {
+    "plant_name": "Pearl Millet",
+    "scientific_name": "Cenchrus americanus",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Cenchrus americanus",
+    "aliases": ["Bajra", "Pennisetum glaucum", "Bulrush millet"],
+    "category": "millet_cereal",
+    "organ_notes": {
+      "whole_plant": "tall tufted millet grass with cylindrical spikes",
+      "leaf": "long narrow pointed grass blade with hairy sheath",
+      "flower": "dense cylindrical bristly spike",
+      "fruit": "compact candle-like cylindrical pearl millet head packed with small round seeds",
+      "stem": "slender upright jointed millet stalk"
+    }
+  },
+  {
+    "plant_name": "Tomato",
+    "scientific_name": "Solanum lycopersicum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Solanales Solanaceae Solanum lycopersicum",
+    "aliases": ["Tamatar", "Garden tomato"],
+    "category": "vegetable_crop",
+    "organ_notes": {
+      "whole_plant": "herbaceous branching tomato vine with compound leaves and glandular hairs",
+      "leaf": "odd-pinnately compound leaf with deeply lobed irregularly serrated leaflets",
+      "flower": "small bright yellow five-petal star-shaped flower with fused anther cone",
+      "fruit": "smooth glossy green or red fleshy tomato berry with persistent green calyx",
+      "stem": "soft green fuzzy herbaceous stem with fine trichomes"
+    }
+  },
+  {
+    "plant_name": "Potato",
+    "scientific_name": "Solanum tuberosum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Solanales Solanaceae Solanum tuberosum",
+    "aliases": ["Aloo", "Irish potato"],
+    "category": "tuber_crop",
+    "organ_notes": {
+      "whole_plant": "low bushy herbaceous potato foliage mound",
+      "leaf": "interrupted pinnate compound leaf with smooth-margined oval leaflets",
+      "flower": "white, lavender, or purple five-lobed star flower with yellow center",
+      "fruit": "starchy underground brown or pale potato tubers with eyes",
+      "stem": "angled green herbaceous branching stem"
+    }
+  },
+  {
+    "plant_name": "Chilli",
+    "scientific_name": "Capsicum annuum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Solanales Solanaceae Capsicum annuum",
+    "aliases": ["Chili pepper", "Hot pepper", "Mirchi"],
+    "category": "spice_vegetable",
+    "organ_notes": {
+      "whole_plant": "compact branching pepper shrub with simple glossy leaves",
+      "leaf": "simple smooth ovate pointed entire-margined green leaf",
+      "flower": "small drooping white five-to-six-petal flower",
+      "fruit": "glossy elongated conical green or bright red chilli pepper pod",
+      "stem": "slender woody-based green branching stem with dichotomous forks"
+    }
+  },
+  {
+    "plant_name": "Brinjal",
+    "scientific_name": "Solanum melongena",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Solanales Solanaceae Solanum melongena",
+    "aliases": ["Eggplant", "Aubergine", "Baingan"],
+    "category": "vegetable_crop",
+    "organ_notes": {
+      "whole_plant": "sturdy bushy eggplant shrub with large velvety leaves",
+      "leaf": "large broad simple sinuate-lobed dull green velvety leaf",
+      "flower": "large solitary violet-purple star flower with yellow anthers",
+      "fruit": "glossy purple, white, or green eggplant berry with large spiny calyx",
+      "stem": "thick purplish-green hairy herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Okra",
+    "scientific_name": "Abelmoschus esculentus",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Malvales Malvaceae Abelmoschus esculentus",
+    "aliases": ["Lady's finger", "Bhindi", "Gumbo"],
+    "category": "vegetable_crop",
+    "organ_notes": {
+      "whole_plant": "erect single-stemmed mallow plant with large lobed leaves",
+      "leaf": "palmately 5-to-7 lobed rough leaf with toothed margins and long petiole",
+      "flower": "showy pale yellow hibiscus-like flower with deep maroon-purple center",
+      "fruit": "elongated tapered five-angled ridged green okra pod",
+      "stem": "thick erect green cylindrical stem with fine bristly hairs"
+    }
+  },
+  {
+    "plant_name": "Onion",
+    "scientific_name": "Allium cepa",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Asparagales Amaryllidaceae Allium cepa",
+    "aliases": ["Pyaz", "Bulb onion"],
+    "category": "bulb_vegetable",
+    "organ_notes": {
+      "whole_plant": "clump of upright bluish-green hollow tubular leaves from basal bulb",
+      "leaf": "cylindrical hollow tubular blue-green leaf blade",
+      "flower": "spherical white umbel cluster atop a swollen hollow scape",
+      "fruit": "papery red, white, or golden tunicate onion bulb",
+      "stem": "short compressed basal plate and inflated flower scape"
+    }
+  },
+  {
+    "plant_name": "Cabbage",
+    "scientific_name": "Brassica oleracea var. capitata",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Brassicales Brassicaceae Brassica oleracea",
+    "aliases": ["Patta gobhi", "Head cabbage"],
+    "category": "cole_vegetable",
+    "organ_notes": {
+      "whole_plant": "low rosette of broad waxy leaves forming a tight spherical head",
+      "leaf": "broad thick waxy blue-green rounded leaf with pale branching veins",
+      "flower": "pale yellow four-petal crucifer raceme on bolted plants",
+      "fruit": "compact tightly overlapping leafy cabbage head",
+      "stem": "short stout central core stem inside the head"
+    }
+  },
+  {
+    "plant_name": "Cauliflower",
+    "scientific_name": "Brassica oleracea var. botrytis",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Brassicales Brassicaceae Brassica oleracea",
+    "aliases": ["Phool gobhi"],
+    "category": "cole_vegetable",
+    "organ_notes": {
+      "whole_plant": "rosette of large upright elongated brassica leaves framing a white curd",
+      "leaf": "long oblong waxy bluish-green leaf with thick white midrib",
+      "flower": "dense white immature floral curd head",
+      "fruit": "compact creamy-white cauliflower curd surrounded by wrapper leaves",
+      "stem": "thick stout pale-green central stalk"
+    }
+  },
+  {
+    "plant_name": "Chickpea",
+    "scientific_name": "Cicer arietinum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Fabales Fabaceae Cicer arietinum",
+    "aliases": ["Chana", "Bengal gram", "Garbanzo"],
+    "category": "pulse_legume",
+    "organ_notes": {
+      "whole_plant": "low spreading feathery legume plant with fine compound foliage",
+      "leaf": "pinnately compound leaf with small oval sharply toothed leaflets",
+      "flower": "small solitary white, pink, or violet papilionaceous pea flower",
+      "fruit": "short inflated oval bladder-like pod containing one or two chickpeas",
+      "stem": "slender branched hairy green stem"
+    }
+  },
+  {
+    "plant_name": "Pigeon Pea",
+    "scientific_name": "Cajanus cajan",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Fabales Fabaceae Cajanus cajan",
+    "aliases": ["Arhar", "Tur dal", "Red gram"],
+    "category": "pulse_legume",
+    "organ_notes": {
+      "whole_plant": "tall woody-stemmed perennial legume shrub",
+      "leaf": "trifoliate leaf with three narrow lance-shaped pointed leaflets",
+      "flower": "bright yellow pea-shaped flower often streaked with red-brown",
+      "fruit": "flat diagonally constricted green or purple-streaked seed pod",
+      "stem": "ribbed woody-green erect branching shrub stem"
+    }
+  },
+  {
+    "plant_name": "Green Gram",
+    "scientific_name": "Vigna radiata",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Fabales Fabaceae Vigna radiata",
+    "aliases": ["Mung bean", "Moong"],
+    "category": "pulse_legume",
+    "organ_notes": {
+      "whole_plant": "bushy low-growing annual legume crop",
+      "leaf": "trifoliate compound leaf with broad ovate entire-margined leaflets",
+      "flower": "small pale yellow clustered papilionaceous flower",
+      "fruit": "slender cylindrical radiating green or dark brown mung bean pods",
+      "stem": "thin slightly hairy branching herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Black Gram",
+    "scientific_name": "Vigna mungo",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Fabales Fabaceae Vigna mungo",
+    "aliases": ["Urad bean", "Urad dal", "Mungo bean"],
+    "category": "pulse_legume",
+    "organ_notes": {
+      "whole_plant": "spreading hairy annual pulse legume plant",
+      "leaf": "trifoliate leaf with hairy pointed ovate-lanceolate leaflets",
+      "flower": "bright yellow clustered pea flower",
+      "fruit": "short stout upright densely hairy seed pod",
+      "stem": "prostrate or semi-erect brown-hairy stem"
+    }
+  },
+  {
+    "plant_name": "Groundnut",
+    "scientific_name": "Arachis hypogaea",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Fabales Fabaceae Arachis hypogaea",
+    "aliases": ["Peanut", "Moongphali"],
+    "category": "oilseed_legume",
+    "organ_notes": {
+      "whole_plant": "low-growing spreading legume plant forming ground cover",
+      "leaf": "even-pinnate four-leaflet tetrafoliate compound leaf with smooth oval leaflets",
+      "flower": "small bright yellow pea flower near the base of the plant",
+      "fruit": "reticulated underground peanut pods attached to pegs",
+      "stem": "low branching cylindrical green herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Cotton",
+    "scientific_name": "Gossypium hirsutum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Malvales Malvaceae Gossypium hirsutum",
+    "aliases": ["Kapas", "Upland cotton"],
+    "category": "fiber_crop",
+    "organ_notes": {
+      "whole_plant": "branching cotton shrub with lobed leaves and bolls",
+      "leaf": "broad palmately 3-to-5 lobed leaf with pointed lobes and dark veins",
+      "flower": "large cream-white or pale yellow five-petal hibiscus-like blossom",
+      "fruit": "leathery green cotton capsule splitting open into white fluffy lint bolls",
+      "stem": "reddish-brown to green woody branching main stem"
+    }
+  },
+  {
+    "plant_name": "Sugarcane",
+    "scientific_name": "Saccharum officinarum",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Poales Poaceae Saccharum officinarum",
+    "aliases": ["Ganna", "Noble cane"],
+    "category": "cash_crop",
+    "organ_notes": {
+      "whole_plant": "tall dense clump of thick jointed cane stalks with arching blades",
+      "leaf": "very long arching sword-like grass leaf with sharp margin and white midrib",
+      "flower": "tall feathery silvery-white terminal arrow plume",
+      "fruit": "silky spikelet plume",
+      "stem": "thick solid jointed green, yellow, or purple cane stalk with prominent nodes"
+    }
+  },
+  {
+    "plant_name": "Tobacco",
+    "scientific_name": "Nicotiana tabacum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Solanales Solanaceae Nicotiana tabacum",
+    "aliases": ["Tambaku", "Cultivated tobacco"],
+    "category": "cash_crop",
+    "organ_notes": {
+      "whole_plant": "tall erect unbranched herbaceous plant with huge spirally arranged leaves",
+      "leaf": "very large broad ovate-lanceolate sticky green leaf with sunken veins",
+      "flower": "clustered tubular trumpet-shaped pink, rose, or white flower",
+      "fruit": "ovate brownish seed capsule within persistent calyx",
+      "stem": "thick upright hairy green herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Mustard",
+    "scientific_name": "Brassica juncea",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Brassicales Brassicaceae Brassica juncea",
+    "aliases": ["Sarson", "Indian mustard", "Rai"],
+    "category": "oilseed_crop",
+    "organ_notes": {
+      "whole_plant": "tall upright branching oilseed plant topped with yellow flowers",
+      "leaf": "deeply lobed lyrate lower leaf with serrated wavy edges",
+      "flower": "bright yellow four-petal cross-shaped crucifer blossom cluster",
+      "fruit": "slender ascending silique seed pod",
+      "stem": "smooth branching green herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Sunflower",
+    "scientific_name": "Helianthus annuus",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Asterales Asteraceae Helianthus annuus",
+    "aliases": ["Surajmukhi", "Common sunflower"],
+    "category": "oilseed_crop",
+    "organ_notes": {
+      "whole_plant": "tall single-stalked rough-hairy plant crowned by large yellow flower head",
+      "leaf": "large rough textured heart-shaped ovate leaf with toothed edge",
+      "flower": "giant circular capitulum with bright yellow ray petals and dark disc",
+      "fruit": "seeded head packed with striped black-and-white achenes",
+      "stem": "thick sturdy bristly-hairy green stalk"
+    }
+  },
+  {
+    "plant_name": "Mango",
+    "scientific_name": "Mangifera indica",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Sapindales Anacardiaceae Mangifera indica",
+    "aliases": ["Aam", "Mango tree"],
+    "category": "fruit_tree",
+    "organ_notes": {
+      "whole_plant": "dense evergreen broadleaf mango tree canopy",
+      "leaf": "long leathery glossy lance-shaped leaf with wavy margin and flush of copper-red new growth",
+      "flower": "large branched terminal panicle of tiny cream-yellow blossoms",
+      "fruit": "hanging kidney-shaped green, yellow, or blushed mango drupe",
+      "stem": "dark rough fissured woody tree trunk and branches"
+    }
+  },
+  {
+    "plant_name": "Banana",
+    "scientific_name": "Musa acuminata",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Zingiberales Musaceae Musa acuminata",
+    "aliases": ["Kela", "Plantain"],
+    "category": "fruit_crop",
+    "organ_notes": {
+      "whole_plant": "tall herbaceous banana plant with huge radiating paddle leaves",
+      "leaf": "enormous oblong paddle-shaped bright green leaf with thick central midrib and parallel side veins",
+      "flower": "large hanging purplish-red teardrop banana blossom bract",
+      "fruit": "tiered hanging bunch of curved green or yellow bananas",
+      "stem": "thick succulent layered green pseudostem formed by overlapping leaf sheaths"
+    }
+  },
+  {
+    "plant_name": "Papaya",
+    "scientific_name": "Carica papaya",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Brassicales Caricaceae Carica papaya",
+    "aliases": ["Papita", "Pawpaw"],
+    "category": "fruit_crop",
+    "organ_notes": {
+      "whole_plant": "unbranched palm-like soft trunk topped by crown of deeply lobed leaves",
+      "leaf": "very large deeply palmately 7-to-9 lobed leaf on long hollow petiole",
+      "flower": "waxy cream-white five-petal flower borne in trunk leaf axils",
+      "fruit": "large oval green or orange-yellow papaya fruits clustered directly against the upper trunk",
+      "stem": "straight soft green-grey unbranched trunk marked with diamond leaf scars"
+    }
+  },
+  {
+    "plant_name": "Guava",
+    "scientific_name": "Psidium guajava",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Myrtales Myrtaceae Psidium guajava",
+    "aliases": ["Amrood", "Common guava"],
+    "category": "fruit_tree",
+    "organ_notes": {
+      "whole_plant": "small spreading evergreen guava tree or shrub",
+      "leaf": "opposite elliptical-oblong dull green leaf with deeply impressed parallel lateral veins",
+      "flower": "white four-to-five-petal blossom with dense tuft of prominent stamens",
+      "fruit": "round or pear-shaped green or yellow guava fruit with persistent apical calyx",
+      "stem": "smooth mottled greenish-brown peeling bark on slender branches"
+    }
+  },
+  {
+    "plant_name": "Citrus",
+    "scientific_name": "Citrus limon",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Sapindales Rutaceae Citrus",
+    "aliases": ["Lemon", "Lime", "Sweet orange", "Nimbu", "Citrus sinensis"],
+    "category": "fruit_tree",
+    "organ_notes": {
+      "whole_plant": "small thorny evergreen citrus tree or orchard shrub",
+      "leaf": "glossy dark green ovate leaf with translucent oil glands and winged petiole",
+      "flower": "fragrant waxy white five-petal citrus blossom",
+      "fruit": "dimpled oil-gland-pitted yellow lemon, green lime, or orange citrus fruit",
+      "stem": "green angular young twig maturing to brownish thorny wood"
+    }
+  },
+  {
+    "plant_name": "Neem",
+    "scientific_name": "Azadirachta indica",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Sapindales Meliaceae Azadirachta indica",
+    "aliases": ["Indian lilac", "Margosa"],
+    "category": "medicinal_tree",
+    "organ_notes": {
+      "whole_plant": "tall spreading evergreen neem tree with airy feathery foliage",
+      "leaf": "pinnately compound leaf with curved sickle-shaped asymmetric coarsely serrated leaflets",
+      "flower": "fragrant drooping panicle of small white five-petal flowers",
+      "fruit": "clustered smooth olive-like green or yellow neem drupes",
+      "stem": "dark grey-brown fissured woody tree bark and branches"
+    }
+  },
+  {
+    "plant_name": "Tulsi",
+    "scientific_name": "Ocimum tenuiflorum",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Lamiales Lamiaceae Ocimum tenuiflorum",
+    "aliases": ["Holy basil", "Ocimum sanctum", "Krishna tulsi"],
+    "category": "medicinal_herb",
+    "organ_notes": {
+      "whole_plant": "aromatic bushy branching holy basil herb",
+      "leaf": "opposite small ovate softly hairy green or purplish leaf with toothed margin",
+      "flower": "slender terminal spike of tiny whorled purple-pink lipped blossoms",
+      "fruit": "tiny dry nutlets inside persistent calyx whorls along the spike",
+      "stem": "square four-angled purplish-green hairy herbaceous stem"
+    }
+  },
+  {
+    "plant_name": "Curry Leaf",
+    "scientific_name": "Murraya koenigii",
+    "taxonomic_lineage": "Plantae Tracheophyta Magnoliopsida Sapindales Rutaceae Murraya koenigii",
+    "aliases": ["Kadi patta", "Bergera koenigii", "Sweet neem"],
+    "category": "culinary_tree",
+    "organ_notes": {
+      "whole_plant": "small aromatic curry leaf shrub or small tree",
+      "leaf": "imparipinnate glossy compound leaf with 11 to 21 small asymmetric ovate leaflets on reddish rachis",
+      "flower": "terminal corymb cluster of small fragrant white star flowers",
+      "fruit": "clustered small glossy green turning shiny black berry fruits",
+      "stem": "slender dark green-brown woody stem and smooth leaf rachis"
+    }
+  },
+  {
+    "plant_name": "Coconut",
+    "scientific_name": "Cocos nucifera",
+    "taxonomic_lineage": "Plantae Tracheophyta Liliopsida Arecales Arecaceae Cocos nucifera",
+    "aliases": ["Nariyal", "Coconut palm"],
+    "category": "plantation_palm",
+    "organ_notes": {
+      "whole_plant": "tall leaning unbranched palm tree crowned with arching pinnate fronds",
+      "leaf": "giant feather-like pinnate coconut palm frond with long narrow ribbon leaflets",
+      "flower": "woody boat-shaped spathe opening to branched cream inflorescence",
+      "fruit": "clustered large oval green, yellow, or brown coconuts below the crown",
+      "stem": "tall ringed grey cylindrical unbranched palm trunk"
+    }
+  }
+]

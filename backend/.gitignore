@@ -1,0 +1,23 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environment, private DB, uploads, and caches
+venv/
+.venv/
+data/
+.auth_secret
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Auto-downloaded model caches (>400 MB) & raw NIPHM PDFs (>400 MB)
+app/ai_models/weights_cache/
+knowledge_base/model_cache/
+knowledge_base/documents/*.pdf
+knowledge_base/processed/*.json
+
+# Note: keep knowledge_base/vector_store/ (20.98 MB) and app/ai_models/disease_weights/*.pt
+# tracked cleanly (consider Git LFS for *.pt checkpoints > 50 MB).
+*.log

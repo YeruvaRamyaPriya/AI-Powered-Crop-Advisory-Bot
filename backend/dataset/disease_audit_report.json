@@ -1,0 +1,344 @@
+{
+  "datasets": {
+    "plantvillage": {
+      "name": "PlantVillage (spMohanty/PlantVillage-Dataset, raw/color)",
+      "source_url": "https://github.com/spMohanty/PlantVillage-Dataset",
+      "license": "CC BY-SA 3.0",
+      "full_repo_class_count": 38,
+      "full_repo_total_images": 54305,
+      "full_repo_class_counts": {
+        "Apple___Apple_scab": 630,
+        "Apple___Black_rot": 621,
+        "Apple___Cedar_apple_rust": 275,
+        "Apple___healthy": 1645,
+        "Blueberry___healthy": 1502,
+        "Cherry_(including_sour)___Powdery_mildew": 1052,
+        "Cherry_(including_sour)___healthy": 854,
+        "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": 513,
+        "Corn_(maize)___Common_rust_": 1192,
+        "Corn_(maize)___Northern_Leaf_Blight": 985,
+        "Corn_(maize)___healthy": 1162,
+        "Grape___Black_rot": 1180,
+        "Grape___Esca_(Black_Measles)": 1383,
+        "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": 1076,
+        "Grape___healthy": 423,
+        "Orange___Haunglongbing_(Citrus_greening)": 5507,
+        "Peach___Bacterial_spot": 2297,
+        "Peach___healthy": 360,
+        "Pepper,_bell___Bacterial_spot": 997,
+        "Pepper,_bell___healthy": 1478,
+        "Potato___Early_blight": 1000,
+        "Potato___Late_blight": 1000,
+        "Potato___healthy": 152,
+        "Raspberry___healthy": 371,
+        "Soybean___healthy": 5090,
+        "Squash___Powdery_mildew": 1835,
+        "Strawberry___Leaf_scorch": 1109,
+        "Strawberry___healthy": 456,
+        "Tomato___Bacterial_spot": 2127,
+        "Tomato___Early_blight": 1000,
+        "Tomato___Late_blight": 1909,
+        "Tomato___Leaf_Mold": 952,
+        "Tomato___Septoria_leaf_spot": 1771,
+        "Tomato___Spider_mites Two-spotted_spider_mite": 1676,
+        "Tomato___Target_Spot": 1404,
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus": 5357,
+        "Tomato___Tomato_mosaic_virus": 373,
+        "Tomato___healthy": 1591
+      },
+      "selected_bioclip_matching_crops": [
+        "Tomato",
+        "Potato",
+        "Maize"
+      ],
+      "selected_class_count": 17,
+      "scanned_images": 24164,
+      "corrupted_images": 0,
+      "exact_sha256_duplicates_removed": 14,
+      "exact_dhash_duplicates_removed": 7,
+      "unique_verified_images": 24143,
+      "raw_vs_unique_and_splits_per_class": {
+        "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+          "raw_count": 513,
+          "train": 359,
+          "val": 77,
+          "test": 77,
+          "total_unique": 513
+        },
+        "Corn_(maize)___Common_rust_": {
+          "raw_count": 1192,
+          "train": 832,
+          "val": 178,
+          "test": 179,
+          "total_unique": 1189
+        },
+        "Corn_(maize)___Northern_Leaf_Blight": {
+          "raw_count": 985,
+          "train": 689,
+          "val": 148,
+          "test": 147,
+          "total_unique": 984
+        },
+        "Corn_(maize)___healthy": {
+          "raw_count": 1162,
+          "train": 812,
+          "val": 174,
+          "test": 174,
+          "total_unique": 1160
+        },
+        "Potato___Early_blight": {
+          "raw_count": 1000,
+          "train": 700,
+          "val": 150,
+          "test": 150,
+          "total_unique": 1000
+        },
+        "Potato___Late_blight": {
+          "raw_count": 1000,
+          "train": 700,
+          "val": 150,
+          "test": 150,
+          "total_unique": 1000
+        },
+        "Potato___healthy": {
+          "raw_count": 152,
+          "train": 106,
+          "val": 23,
+          "test": 23,
+          "total_unique": 152
+        },
+        "Tomato___Bacterial_spot": {
+          "raw_count": 2127,
+          "train": 1489,
+          "val": 319,
+          "test": 319,
+          "total_unique": 2127
+        },
+        "Tomato___Early_blight": {
+          "raw_count": 1000,
+          "train": 700,
+          "val": 150,
+          "test": 150,
+          "total_unique": 1000
+        },
+        "Tomato___Late_blight": {
+          "raw_count": 1909,
+          "train": 1331,
+          "val": 285,
+          "test": 285,
+          "total_unique": 1901
+        },
+        "Tomato___Leaf_Mold": {
+          "raw_count": 952,
+          "train": 666,
+          "val": 143,
+          "test": 143,
+          "total_unique": 952
+        },
+        "Tomato___Septoria_leaf_spot": {
+          "raw_count": 1771,
+          "train": 1239,
+          "val": 266,
+          "test": 265,
+          "total_unique": 1770
+        },
+        "Tomato___Spider_mites Two-spotted_spider_mite": {
+          "raw_count": 1676,
+          "train": 1173,
+          "val": 251,
+          "test": 252,
+          "total_unique": 1676
+        },
+        "Tomato___Target_Spot": {
+          "raw_count": 1404,
+          "train": 983,
+          "val": 211,
+          "test": 210,
+          "total_unique": 1404
+        },
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+          "raw_count": 5357,
+          "train": 3750,
+          "val": 804,
+          "test": 803,
+          "total_unique": 5357
+        },
+        "Tomato___Tomato_mosaic_virus": {
+          "raw_count": 373,
+          "train": 261,
+          "val": 56,
+          "test": 56,
+          "total_unique": 373
+        },
+        "Tomato___healthy": {
+          "raw_count": 1591,
+          "train": 1110,
+          "val": 238,
+          "test": 237,
+          "total_unique": 1585
+        }
+      },
+      "split_totals": {
+        "train": 16900,
+        "val": 3623,
+        "test": 3620
+      },
+      "excluded_plantvillage_reason": "21 PlantVillage classes belong to crops outside BioCLIP's 32-species catalog (Blueberry, Squash) or lack a complete healthy+disease contrast in this dataset (Citrus has Orange___Haunglongbing only with 0 healthy images; Pepper,_bell is sweet bell pepper excluded from Chilli; Apple, Cherry, Grape, Peach, Raspberry, Soybean, Strawberry exist in PlantVillage only partially without full BioCLIP coverage)."
+    },
+    "plantdoc": {
+      "name": "PlantDoc (pratikkayal/PlantDoc-Dataset, CoDS-COMAD 2020)",
+      "source_url": "https://github.com/pratikkayal/PlantDoc-Dataset",
+      "license": "CC BY 4.0",
+      "full_repo_class_count": 28,
+      "full_repo_class_counts": {
+        "Apple Scab Leaf": {
+          "train": 83,
+          "test": 10
+        },
+        "Apple leaf": {
+          "train": 82,
+          "test": 9
+        },
+        "Apple rust leaf": {
+          "train": 79,
+          "test": 10
+        },
+        "Bell_pepper leaf": {
+          "train": 53,
+          "test": 8
+        },
+        "Bell_pepper leaf spot": {
+          "train": 62,
+          "test": 9
+        },
+        "Blueberry leaf": {
+          "train": 106,
+          "test": 11
+        },
+        "Cherry leaf": {
+          "train": 47,
+          "test": 10
+        },
+        "Corn Gray leaf spot": {
+          "train": 64,
+          "test": 4
+        },
+        "Corn leaf blight": {
+          "train": 180,
+          "test": 12
+        },
+        "Corn rust leaf": {
+          "train": 106,
+          "test": 10
+        },
+        "Peach leaf": {
+          "train": 103,
+          "test": 9
+        },
+        "Potato leaf early blight": {
+          "train": 109,
+          "test": 8
+        },
+        "Potato leaf late blight": {
+          "train": 97,
+          "test": 8
+        },
+        "Raspberry leaf": {
+          "train": 112,
+          "test": 7
+        },
+        "Soyabean leaf": {
+          "train": 57,
+          "test": 8
+        },
+        "Squash Powdery mildew leaf": {
+          "train": 124,
+          "test": 6
+        },
+        "Strawberry leaf": {
+          "train": 88,
+          "test": 8
+        },
+        "Tomato Early blight leaf": {
+          "train": 79,
+          "test": 9
+        },
+        "Tomato Septoria leaf spot": {
+          "train": 140,
+          "test": 11
+        },
+        "Tomato leaf": {
+          "train": 55,
+          "test": 8
+        },
+        "Tomato leaf bacterial spot": {
+          "train": 101,
+          "test": 9
+        },
+        "Tomato leaf late blight": {
+          "train": 101,
+          "test": 10
+        },
+        "Tomato leaf mosaic virus": {
+          "train": 44,
+          "test": 10
+        },
+        "Tomato leaf yellow virus": {
+          "train": 70,
+          "test": 6
+        },
+        "Tomato mold leaf": {
+          "train": 85,
+          "test": 6
+        },
+        "Tomato two spotted spider mites leaf": {
+          "train": 2,
+          "test": 0
+        },
+        "grape leaf": {
+          "train": 57,
+          "test": 12
+        },
+        "grape leaf black rot": {
+          "train": 56,
+          "test": 8
+        }
+      },
+      "matching_field_eval_images": 1347,
+      "matching_field_eval_corrupted": 0,
+      "matching_field_eval_counts_by_canonical_class": {
+        "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": 68,
+        "Corn_(maize)___Common_rust_": 116,
+        "Corn_(maize)___Northern_Leaf_Blight": 196,
+        "Potato___Early_blight": 116,
+        "Potato___Late_blight": 105,
+        "Tomato___Bacterial_spot": 110,
+        "Tomato___Early_blight": 88,
+        "Tomato___Late_blight": 111,
+        "Tomato___Leaf_Mold": 91,
+        "Tomato___Septoria_leaf_spot": 151,
+        "Tomato___Spider_mites Two-spotted_spider_mite": 2,
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus": 76,
+        "Tomato___Tomato_mosaic_virus": 54,
+        "Tomato___healthy": 63
+      },
+      "role_in_pipeline": "Out-of-distribution real field-background robustness evaluation (not mixed into PlantVillage splits; note PlantDoc omits Potato healthy & Maize healthy)."
+    }
+  },
+  "class_imbalance": {
+    "min_class": [
+      152,
+      "Potato___healthy"
+    ],
+    "max_class": [
+      5357,
+      "Tomato___Tomato_Yellow_Leaf_Curl_Virus"
+    ],
+    "imbalance_ratio_max_over_min": 35.24
+  },
+  "limitations": [
+    "PlantVillage leaves are photographed individually against controlled studio backgrounds; real field canopy photos can shift predictions.",
+    "Only 3 of the 32 BioCLIP crops (Tomato: 10 classes, Potato: 3 classes, Maize: 4 classes) have verified multi-class disease+healthy data in this model; the remaining 29 BioCLIP crops must be rejected cleanly by the disease classifier.",
+    "PlantVillage exhibits substantial class imbalance (Tomato___Yellow_Leaf_Curl_Virus ~5,300+ vs Potato___healthy ~152), addressed via inverse-frequency class weights during training."
+  ]
+}
