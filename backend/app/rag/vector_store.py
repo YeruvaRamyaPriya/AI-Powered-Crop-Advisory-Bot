@@ -4,7 +4,6 @@ from pathlib import Path
 import threading
 from typing import Any
 
-import faiss
 import numpy as np
 
 from app.rag.document_loader import extract_pdf_from_path
@@ -22,6 +21,9 @@ class FAISSVectorStore:
     """
     Persistent FAISS CPU (IndexFlatIP over normalized embeddings) vector store synchronized
     with JSON chunk metadata and document provenance registry.
+
+    FAISS and on-disk index/metadata files are loaded lazily on first access to keep
+    application startup memory low while preserving thread-safe single-instance loading.
     """
 
     def __init__(self, store_dir: Path = DEFAULT_VECTOR_STORE_DIR) -> None:
@@ -30,60 +32,91 @@ class FAISSVectorStore:
         self._metadata_path = self._store_dir / "chunks_metadata.json"
         self._registry_path = self._store_dir / "documents_registry.json"
         self._lock = threading.Lock()
-        self._index: faiss.Index | None = None
+        self._is_loaded = False
+        self._index: Any = None
         self._dimension: int | None = None
         self._chunks_metadata: list[dict[str, Any]] = []
         self._documents_registry: dict[str, dict[str, Any]] = {}
-        self._load_existing()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._is_loaded
+
+    def _ensure_loaded(self) -> None:
+        if self._is_loaded:
+            return
+        with self._lock:
+            self._load_existing_unlocked()
 
     @property
     def total_vectors(self) -> int:
+        self._ensure_loaded()
         if self._index is None:
             return 0
         return int(self._index.ntotal)
 
     @property
     def total_documents(self) -> int:
+        self._ensure_loaded()
         return len(self._documents_registry)
 
     def get_registered_documents(self) -> list[dict[str, Any]]:
         with self._lock:
+            self._load_existing_unlocked()
             return list(self._documents_registry.values())
 
     def has_document_hash(self, file_hash: str) -> bool:
         with self._lock:
+            self._load_existing_unlocked()
             return file_hash in self._documents_registry
 
     def get_document_by_hash(self, file_hash: str) -> dict[str, Any] | None:
         with self._lock:
+            self._load_existing_unlocked()
             record = self._documents_registry.get(file_hash)
             return dict(record) if record else None
 
-    def _load_existing(self) -> None:
+    def _load_existing_unlocked(self) -> None:
+        if self._is_loaded:
+            return
+
         self._store_dir.mkdir(parents=True, exist_ok=True)
+        documents_registry: dict[str, dict[str, Any]] = {}
+        chunks_metadata: list[dict[str, Any]] = []
+        loaded_index: Any = None
+        loaded_dim: int | None = None
+
         if self._registry_path.exists():
             raw_reg = json.loads(self._registry_path.read_text(encoding="utf-8"))
             if isinstance(raw_reg, dict):
-                self._documents_registry = raw_reg
+                documents_registry = raw_reg
 
         if self._metadata_path.exists():
             raw_meta = json.loads(self._metadata_path.read_text(encoding="utf-8"))
             if isinstance(raw_meta, list):
-                self._chunks_metadata = raw_meta
+                chunks_metadata = raw_meta
 
         if self._index_path.exists():
+            import faiss
+
             idx = faiss.read_index(str(self._index_path))
-            if int(idx.ntotal) != len(self._chunks_metadata):
+            if int(idx.ntotal) != len(chunks_metadata):
                 raise VectorStoreError(
                     f"FAISS index vector count ({idx.ntotal}) does not match metadata count "
-                    f"({len(self._chunks_metadata)}). Run rebuild_index() to resynchronize."
+                    f"({len(chunks_metadata)}). Run rebuild_index() to resynchronize."
                 )
-            self._index = idx
-            self._dimension = int(idx.d)
-        elif self._chunks_metadata:
+            loaded_index = idx
+            loaded_dim = int(idx.d)
+        elif chunks_metadata:
             raise VectorStoreError(
                 "chunks_metadata.json exists without index.faiss. Run rebuild_index()."
             )
+
+        self._documents_registry = documents_registry
+        self._chunks_metadata = chunks_metadata
+        self._index = loaded_index
+        self._dimension = loaded_dim
+        self._is_loaded = True
 
     def _persist(self) -> None:
         self._store_dir.mkdir(parents=True, exist_ok=True)
@@ -103,6 +136,8 @@ class FAISSVectorStore:
         tmp_reg.replace(self._registry_path)
 
         if self._index is not None:
+            import faiss
+
             tmp_idx = self._index_path.with_suffix(".faiss.tmp")
             faiss.write_index(self._index, str(tmp_idx))
             tmp_idx.replace(self._index_path)
@@ -125,10 +160,13 @@ class FAISSVectorStore:
         dim = int(vectors.shape[1])
 
         with self._lock:
+            self._load_existing_unlocked()
             if file_hash in self._documents_registry:
                 raise VectorStoreError(f"Document with hash {file_hash} is already indexed.")
 
             if self._index is None:
+                import faiss
+
                 self._index = faiss.IndexFlatIP(dim)
                 self._dimension = dim
             elif self._dimension != dim:
@@ -154,6 +192,7 @@ class FAISSVectorStore:
             q_vec = q_vec.reshape(1, -1)
 
         with self._lock:
+            self._load_existing_unlocked()
             if self._index is None or int(self._index.ntotal) == 0:
                 return []
 
@@ -177,6 +216,7 @@ class FAISSVectorStore:
         modifying source PDFs; otherwise re-embeds existing chunks_metadata entries.
         """
         with self._lock:
+            self._load_existing_unlocked()
             new_chunks: list[dict[str, Any]] = []
             updated_registry: dict[str, dict[str, Any]] = {}
 
@@ -218,6 +258,8 @@ class FAISSVectorStore:
                 self._documents_registry = updated_registry
                 self._persist()
                 return {"documents": len(updated_registry), "chunks": 0}
+
+            import faiss
 
             texts = [c["text"] for c in new_chunks]
             embeddings = embedder.encode_passages(texts)

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json
@@ -5,13 +7,9 @@ import logging
 import os
 from pathlib import Path
 import threading
-from typing import Optional
+from typing import Any, Optional
 
 from PIL import Image, ImageOps
-import torch
-import torch.nn as nn
-import torchvision.models as tv_models
-from torchvision import transforms
 
 from app.schemas.disease_schema import DiseaseCandidate, DiseaseModelInfo
 
@@ -52,22 +50,46 @@ def _load_bioclip_crop_names() -> list[str]:
 DEFAULT_DISEASE_CHECKPOINT_PATH, DEFAULT_DISEASE_METADATA_PATH = _resolve_default_weights_paths()
 
 
-class ResidualDiseaseHead(nn.Module):
-    """Two-layer regularized classification head paired with MobileNetV2 / EfficientNet-B0."""
+_HEAD_CLS_LOCK = threading.Lock()
+_RESIDUAL_HEAD_CLS: Any = None
 
-    def __init__(self, in_features: int = 1280, num_classes: int = 17) -> None:
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.LayerNorm(in_features),
-            nn.Dropout(p=0.30),
-            nn.Linear(in_features, 512),
-            nn.GELU(),
-            nn.Dropout(p=0.20),
-            nn.Linear(512, num_classes),
-        )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x)
+def _get_residual_disease_head_cls() -> Any:
+    """Lazily define ResidualDiseaseHead so importing this module does not import PyTorch."""
+    global _RESIDUAL_HEAD_CLS
+    if _RESIDUAL_HEAD_CLS is not None:
+        return _RESIDUAL_HEAD_CLS
+    with _HEAD_CLS_LOCK:
+        if _RESIDUAL_HEAD_CLS is None:
+            import torch
+            import torch.nn as nn
+
+            class ResidualDiseaseHead(nn.Module):
+                """Two-layer regularized classification head paired with MobileNetV2 / EfficientNet-B0."""
+
+                def __init__(self, in_features: int = 1280, num_classes: int = 17) -> None:
+                    super().__init__()
+                    self.net = nn.Sequential(
+                        nn.LayerNorm(in_features),
+                        nn.Dropout(p=0.30),
+                        nn.Linear(in_features, 512),
+                        nn.GELU(),
+                        nn.Dropout(p=0.20),
+                        nn.Linear(512, num_classes),
+                    )
+
+                def forward(self, x: torch.Tensor) -> torch.Tensor:
+                    return self.net(x)
+
+            _RESIDUAL_HEAD_CLS = ResidualDiseaseHead
+    return _RESIDUAL_HEAD_CLS
+
+
+def __getattr__(name: str) -> Any:
+    # Preserve `from app.ai_models.disease_classifier import ResidualDiseaseHead` for scripts.
+    if name == "ResidualDiseaseHead":
+        return _get_residual_disease_head_cls()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class UnsupportedCropForDiseaseError(Exception):
@@ -168,13 +190,14 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
         self.checkpoint_path = Path(checkpoint_path) if checkpoint_path is not None else default_ckpt
         self.metadata_path = Path(metadata_path) if metadata_path is not None else default_meta
         self._lock = threading.Lock()
+        self._torch: Any = None
         self._loaded = False
         self._load_error: Optional[str] = None
-        self._model: Optional[nn.Module] = None
-        self._backbone_features: Optional[nn.Module] = None
-        self._backbone_pool = nn.AdaptiveAvgPool2d((1, 1))
-        self._shared_head: Optional[nn.Module] = None
-        self._crop_heads: dict[str, ResidualDiseaseHead] = {}
+        self._model: Any = None
+        self._backbone_features: Any = None
+        self._backbone_pool: Any = None
+        self._shared_head: Any = None
+        self._crop_heads: dict[str, Any] = {}
         self._head_type: str = "shared"
         self._architecture: str = "uninitialized"
         self._model_version: str = "uninitialized"
@@ -183,23 +206,18 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
         self._crop_to_indices: dict[str, list[int]] = {}
         self._crop_canonical_map: dict[str, str] = {}
         self._temperature_by_crop: dict[str, float] = {}
-        self._ood_centroids: dict[str, torch.Tensor] = {}
+        self._ood_centroids: dict[str, Any] = {}
         self._ood_thresholds: dict[str, float] = {}
         self._ood_energy_thresholds: dict[str, float] = {}
         self._crop_support_tiers: dict[str, str] = {}
         self._bioclip_crops: list[str] = _load_bioclip_crop_names()
         self._dataset_source: Optional[str] = None
         self._dataset_license: Optional[str] = None
-        self._transform = transforms.Compose([
-            transforms.Resize(256),
-            transforms.CenterCrop(224),
-            transforms.ToTensor(),
-            transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-        ])
+        self._transform: Any = None
 
     @property
     def is_loaded(self) -> bool:
-        if not self._loaded:
+        if not self._loaded or self._torch is None or self._backbone_pool is None or self._transform is None:
             return False
         if self._head_type == "hierarchical":
             return self._backbone_features is not None and bool(self._crop_heads)
@@ -223,21 +241,26 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
             return []
         return sorted(c for c in self.trained_crops if self._crop_support_tiers.get(c) == "experimental")
 
-    def _build_backbone(self, arch: str) -> nn.Module:
+    def _build_backbone(self, arch: str) -> Any:
+        import torchvision.models as tv_models
+
         if arch == "mobilenet_v2":
             return tv_models.mobilenet_v2(weights=None).features
         if arch == "efficientnet_b0":
             return tv_models.efficientnet_b0(weights=None).features
         raise ValueError(f"Unsupported saved architecture '{arch}'")
 
-    def _build_model_skeleton(self, arch: str, num_classes: int) -> nn.Module:
+    def _build_model_skeleton(self, arch: str, num_classes: int) -> Any:
+        import torchvision.models as tv_models
+
+        head_cls = _get_residual_disease_head_cls()
         if arch == "mobilenet_v2":
             net = tv_models.mobilenet_v2(weights=None)
-            net.classifier = ResidualDiseaseHead(1280, num_classes)
+            net.classifier = head_cls(1280, num_classes)
             return net
         if arch == "efficientnet_b0":
             net = tv_models.efficientnet_b0(weights=None)
-            net.classifier = ResidualDiseaseHead(1280, num_classes)
+            net.classifier = head_cls(1280, num_classes)
             return net
         raise ValueError(f"Unsupported saved architecture '{arch}'")
 
@@ -254,6 +277,11 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
                         f"Disease model checkpoint not found at '{self.checkpoint_path.name}'."
                     )
 
+                import torch
+                import torch.nn as nn
+                from torchvision import transforms
+
+                head_cls = _get_residual_disease_head_cls()
                 ckpt = torch.load(self.checkpoint_path, map_location="cpu", weights_only=True)
                 arch = ckpt["architecture"]
                 head_type = str(ckpt.get("head_type", "shared"))
@@ -280,10 +308,10 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
                     backbone = self._build_backbone(arch)
                     backbone.load_state_dict(ckpt["backbone_state_dict"], strict=True)
                     backbone.eval()
-                    crop_heads: dict[str, ResidualDiseaseHead] = {}
+                    crop_heads: dict[str, Any] = {}
                     raw_heads = ckpt["crop_heads_state_dict"]
                     for crop, c_idxs in crop_to_indices.items():
-                        chead = ResidualDiseaseHead(1280, len(c_idxs))
+                        chead = head_cls(1280, len(c_idxs))
                         chead.load_state_dict(raw_heads[crop], strict=True)
                         chead.eval()
                         crop_heads[crop] = chead
@@ -293,7 +321,7 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
                     backbone = self._build_backbone(arch)
                     backbone.load_state_dict(ckpt["backbone_state_dict"], strict=True)
                     backbone.eval()
-                    shead = ResidualDiseaseHead(1280, num_classes)
+                    shead = head_cls(1280, num_classes)
                     shead.load_state_dict(ckpt["shared_head_state_dict"], strict=True)
                     shead.eval()
                     self._backbone_features = backbone
@@ -315,6 +343,8 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
                     except Exception:
                         pass
 
+                self._torch = torch
+                self._backbone_pool = nn.AdaptiveAvgPool2d((1, 1))
                 self._head_type = head_type
                 self._architecture = arch
                 self._model_version = str(ckpt.get("model_version", "plantvillage_v1"))
@@ -356,10 +386,13 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
                 )
                 return True
             except Exception as exc:
+                self._torch = None
                 self._model = None
                 self._backbone_features = None
+                self._backbone_pool = None
                 self._shared_head = None
                 self._crop_heads = {}
+                self._transform = None
                 self._loaded = False
                 self._load_error = f"Failed to load disease classifier weights: {type(exc).__name__}: {exc}"
                 logger.warning(self._load_error)
@@ -454,6 +487,7 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
         energy_thr: Optional[float] = self._ood_energy_thresholds.get(canonical_crop)
         is_ood = False
 
+        torch = self._torch
         with torch.inference_mode():
             feat = self._backbone_pool(self._backbone_features(tensor)).flatten(1)  # [1, 1280]
             if self._head_type == "hierarchical":

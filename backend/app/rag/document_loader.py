@@ -3,8 +3,6 @@ import hashlib
 from pathlib import Path
 from typing import Optional
 
-import pymupdf
-
 MAX_PDF_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 MIN_EXTRACTABLE_CHARS_FOR_NON_OCR = 20
 
@@ -103,6 +101,8 @@ def extract_pdf_from_bytes(
     file_hash = hashlib.sha256(pdf_bytes).hexdigest()
 
     try:
+        import pymupdf
+
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception:
         raise DocumentLoadError(

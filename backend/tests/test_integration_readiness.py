@@ -83,3 +83,39 @@ def test_cors_allows_local_vite_and_blocks_wildcard_or_untrusted_origins(monkeyp
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*, https://app.krishimitra.example/")
     assert get_cors_allowed_origins() == ["https://app.krishimitra.example"]
 
+
+def test_lifespan_skips_eager_ai_model_loading_and_caps_cpu_threads(monkeypatch):
+    import os
+    import sys
+
+    monkeypatch.setattr(plant_routes.plant_classifier, "_is_loaded", False)
+    monkeypatch.setattr(disease_routes.disease_classifier, "_loaded", False)
+    monkeypatch.setattr(knowledge_routes.knowledge_retrieval_service.embedding_service, "_is_loaded", False)
+    monkeypatch.setattr(knowledge_routes.knowledge_retrieval_service.vector_store, "_is_loaded", False)
+
+    def _forbid_preload():
+        raise AssertionError("AI model must not be eagerly loaded during FastAPI lifespan startup.")
+
+    monkeypatch.setattr(plant_routes.plant_classifier, "load", _forbid_preload)
+    monkeypatch.setattr(disease_routes.disease_classifier, "load", _forbid_preload)
+    monkeypatch.setattr(
+        knowledge_routes.knowledge_retrieval_service.embedding_service,
+        "load",
+        _forbid_preload,
+    )
+
+    with TestClient(app) as startup_client:
+        health = startup_client.get("/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "healthy"}
+        assert plant_routes.plant_classifier.is_loaded is False
+        assert disease_routes.disease_classifier.is_loaded is False
+        assert knowledge_routes.knowledge_retrieval_service.embedding_service.is_loaded is False
+        assert knowledge_routes.knowledge_retrieval_service.vector_store.is_loaded is False
+
+    assert os.environ.get("OMP_NUM_THREADS") == "1"
+    assert os.environ.get("MKL_NUM_THREADS") == "1"
+    assert os.environ.get("OPENBLAS_NUM_THREADS") == "1"
+    assert os.environ.get("TOKENIZERS_PARALLELISM") == "false"
+    if "torch" in sys.modules:
+        assert sys.modules["torch"].get_num_threads() == 1

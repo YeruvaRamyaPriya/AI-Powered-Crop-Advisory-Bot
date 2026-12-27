@@ -129,6 +129,12 @@ class PlantIdentificationService:
         thresholds = self.get_thresholds()
 
         if not self.classifier.is_loaded:
+            load_fn = getattr(self.classifier, "load", None)
+            if callable(load_fn) and model_info.load_error is None:
+                load_fn()
+                model_info = self.classifier.get_model_info()
+
+        if not self.classifier.is_loaded:
             raise ModelNotIntegratedError(
                 message=(
                     model_info.load_error

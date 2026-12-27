@@ -910,7 +910,12 @@ class DiseaseDetectionService:
             crop_identification_source = "farmer_confirmed"
             bioclip_verified = False
 
-        # 4. Require loaded disease classifier weights
+        # 4. Lazily load and require loaded disease classifier weights
+        if not self.disease_classifier.is_loaded:
+            if disease_model_info.load_error is None:
+                self.disease_classifier.load()
+                disease_model_info = self.disease_classifier.get_model_info()
+
         if not self.disease_classifier.is_loaded:
             raise DiseaseModelNotReadyError(
                 message=disease_model_info.load_error or "Disease classifier weights are not loaded.",

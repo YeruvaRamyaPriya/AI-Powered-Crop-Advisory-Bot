@@ -2,18 +2,24 @@ from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
+import sys
 
-# Set before importing FAISS and PyTorch on Windows to avoid OpenMP runtime conflicts.
+# Set before importing FAISS and PyTorch to avoid OpenMP conflicts and keep RAM/CPU usage low.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.chat_routes import router as chat_router
-from app.routes.disease_routes import disease_classifier, router as disease_router
-from app.routes.knowledge_routes import knowledge_retrieval_service, router as knowledge_router
-from app.routes.plant_routes import plant_classifier, router as plant_router
+from app.routes.disease_routes import router as disease_router
+from app.routes.knowledge_routes import router as knowledge_router
+from app.routes.plant_routes import router as plant_router
 
 logger = logging.getLogger(__name__)
 
@@ -49,18 +55,44 @@ def get_cors_allowed_origins() -> list[str]:
     return list(DEFAULT_DEV_CORS_ORIGINS)
 
 
+def _configure_cpu_threads() -> None:
+    """Apply conservative CPU thread caps without forcing heavy imports during startup."""
+    raw_threads = os.getenv("TORCH_NUM_THREADS", "1").strip()
+    try:
+        thread_count = max(1, int(raw_threads))
+    except ValueError:
+        thread_count = 1
+
+    # Only call native setters if already imported; otherwise env vars above cap threads on lazy import.
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is not None:
+        try:
+            torch_mod.set_num_threads(thread_count)
+            if hasattr(torch_mod, "set_num_interop_threads"):
+                try:
+                    torch_mod.set_num_interop_threads(1)
+                except RuntimeError:
+                    # Inter-op thread pool cannot be changed once initialized in-process.
+                    pass
+        except Exception:
+            pass
+
+    faiss_mod = sys.modules.get("faiss")
+    if faiss_mod is not None:
+        try:
+            faiss_mod.omp_set_num_threads(thread_count)
+        except Exception:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Preload BioCLIP weights, cached catalog embeddings, Phase 5.1 disease classifier,
-    # and the RAG multilingual-e5 embedding model once at application startup.
-    if not plant_classifier.load():
-        logger.warning("BioCLIP plant classifier failed to load at startup: %s", plant_classifier.get_model_info().load_error)
-    if not disease_classifier.load():
-        logger.warning("Phase 5.1 disease classifier failed to load at startup: %s", disease_classifier.get_model_info().load_error)
-    try:
-        knowledge_retrieval_service.embedding_service.load()
-    except Exception as exc:
-        logger.warning("RAG embedding service preload warning: %s", type(exc).__name__)
+    # Low-memory startup: do not eagerly preload BioCLIP, EfficientNet, or E5 RAG models.
+    # Each shared singleton loads lazily on its first matching request under a thread lock.
+    _configure_cpu_threads()
+    logger.info(
+        "KrishiMitra AI started with lazy AI model loading enabled (OMP/TORCH threads capped)."
+    )
     yield
 
 

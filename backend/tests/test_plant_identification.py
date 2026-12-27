@@ -135,13 +135,8 @@ def test_model_not_ready_returns_503_when_model_unloaded():
 def test_bioclip_loads_once_caches_embeddings_and_exposes_scoring_details():
     with TestClient(app) as lifespan_client:
         classifier = plant_routes.plant_classifier
-        assert classifier.is_loaded is True
-        assert classifier.device_name == "cpu"
-        assert classifier.catalog_size == 32
-        assert len(classifier._text_embeddings_cache) == 6
-        assert classifier._negative_anchor_embeddings is not None
-        cached_leaf_tensor = classifier._text_embeddings_cache["leaf"]
-        assert tuple(cached_leaf_tensor.shape[:2]) == (32, 3)
+        # Lifespan startup must NOT eagerly load BioCLIP (preserves low-RAM startup).
+        assert classifier.is_loaded is False
 
         sample_img = make_image_bytes(fmt="JPEG", size=(256, 256))
         res = lifespan_client.post(
@@ -150,6 +145,14 @@ def test_bioclip_loads_once_caches_embeddings_and_exposes_scoring_details():
             data={"plant_part": "leaf"},
         )
         assert res.status_code == 200
+        assert classifier.is_loaded is True
+        assert classifier.device_name == "cpu"
+        assert classifier.catalog_size == 32
+        assert len(classifier._text_embeddings_cache) == 6
+        assert classifier._negative_anchor_embeddings is not None
+        cached_leaf_tensor = classifier._text_embeddings_cache["leaf"]
+        assert tuple(cached_leaf_tensor.shape[:2]) == (32, 3)
+
         body = res.json()
         assert body["status"] in ("identified", "low_confidence")
         assert body["predicted_plant"] is not None

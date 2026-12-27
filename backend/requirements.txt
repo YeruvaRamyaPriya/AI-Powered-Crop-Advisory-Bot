@@ -14,10 +14,14 @@ sentence-transformers==6.3.0
 faiss-cpu==1.16.1
 tiktoken==0.14.0
 
-# BioCLIP plant species identification (CPU-only PyTorch wheels:
-# pip install torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu)
-torch==2.16.0
-torchvision==0.29.2
+# BioCLIP plant species identification & disease classification.
+# Pin CPU-only wheels on Linux (Render) to avoid downloading large CUDA builds,
+# while preserving local Windows/macOS installations.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu; sys_platform == "linux"
+torchvision==0.29.2+cpu; sys_platform == "linux"
+torch==2.16.0; sys_platform != "linux"
+torchvision==0.29.2; sys_platform != "linux"
 open-clip-torch==4.3.0
 huggingface-hub==2.8.0
 timm==1.0.32
