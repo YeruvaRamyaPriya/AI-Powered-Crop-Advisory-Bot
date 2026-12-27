@@ -909,11 +909,12 @@ class DiseaseDetectionService:
             identified_crop = normalized_confirmed
             crop_identification_source = "farmer_confirmed"
             bioclip_verified = False
-                 # Free BioCLIP from RAM before loading EfficientNet-B0 to stay under Render's 512 MB limit
-     plant_clf = getattr(self.plant_identification_service, "classifier", None)
-     unload_plant_fn = getattr(plant_clf, "unload", None)
-     if callable(unload_plant_fn) and getattr(plant_clf, "is_loaded", False):
-         unload_plant_fn()
+      # Free BioCLIP from RAM before loading EfficientNet-B0 to stay under Render's 512 MB limit
+        plant_clf = getattr(self.plant_identification_service, "classifier", None)
+        unload_plant_fn = getattr(plant_clf, "unload", None)
+        if callable(unload_plant_fn) and getattr(plant_clf, "is_loaded", False):
+            unload_plant_fn()
+
 
 
         # 4. Lazily load and require loaded disease classifier weights
