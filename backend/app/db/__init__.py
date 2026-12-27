@@ -1,8 +1,48 @@
 from app.db.database import get_database_path, get_db_connection, get_uploads_dir, init_db
+from app.db.models import (
+    ChatConversationRecord,
+    ChatMessageRecord,
+    CropRecord,
+    DiagnosisRecord,
+    FarmRecord,
+    ProductRecommendationRecord,
+    ProductRecord,
+    UserRecord,
+    WeatherHistoryRecord,
+)
+from app.db.mysql import (
+    Base,
+    DatabaseHealthStatus,
+    MySQLDatabaseError,
+    SessionLocal,
+    check_database_health,
+    get_db,
+    get_engine,
+    get_session_factory,
+    reset_mysql_engine,
+)
 
 __all__ = [
+    "Base",
+    "ChatConversationRecord",
+    "ChatMessageRecord",
+    "CropRecord",
+    "DatabaseHealthStatus",
+    "DiagnosisRecord",
+    "FarmRecord",
+    "MySQLDatabaseError",
+    "ProductRecommendationRecord",
+    "ProductRecord",
+    "SessionLocal",
+    "UserRecord",
+    "WeatherHistoryRecord",
+    "check_database_health",
     "get_database_path",
+    "get_db",
     "get_db_connection",
+    "get_engine",
+    "get_session_factory",
     "get_uploads_dir",
     "init_db",
+    "reset_mysql_engine",
 ]

@@ -1,11 +1,23 @@
 import axios, { AxiosError } from 'axios'
 import type { ApiErrorResponse } from '../types/api'
 
-// Uses VITE_API_BASE_URL (defaulting to http://127.0.0.1:8000 per FRONTEND_API_INTEGRATION.md).
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(
-  /\/+$/,
-  '',
-)
+// In development, defaults to http://127.0.0.1:8000 (or VITE_API_BASE_URL when set).
+// In production, defaults to same-origin ('') so HTTPS reverse-proxy deployments work
+// without hardcoded localhost/127.0.0.1 dependencies.
+const rawEnvBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
+export const API_BASE_URL = (
+  rawEnvBaseUrl || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
+).replace(/\/+$/, '')
+
+if (
+  typeof window !== 'undefined' &&
+  window.location.protocol === 'https:' &&
+  API_BASE_URL.startsWith('http://')
+) {
+  console.warn(
+    'KrishiMitra AI: HTTPS frontend is configured with an insecure HTTP API base URL.',
+  )
+}
 
 export class ApiClientError extends Error {
   status?: number
@@ -49,7 +61,15 @@ export function normalizeApiError(error: unknown): ApiClientError {
   }
 
   if (axios.isAxiosError(error)) {
-    const axiosErr = error as AxiosError<ApiErrorResponse | { detail?: string | Array<{ msg?: string }> }>
+    const axiosErr = error as AxiosError<
+      | ApiErrorResponse
+      | {
+          detail?:
+            | string
+            | Array<{ msg?: string }>
+            | { success?: boolean; error?: string; error_code?: string; message?: string }
+        }
+    >
     const status = axiosErr.response?.status
     const data = axiosErr.response?.data
 
@@ -65,7 +85,7 @@ export function normalizeApiError(error: unknown): ApiClientError {
     if (!axiosErr.response) {
       return new ApiClientError({
         message:
-          'Unable to reach the KrishiMitra AI backend server. Ensure FastAPI is running at http://127.0.0.1:8000.',
+          'Unable to reach the KrishiMitra AI backend server. Please verify the service is online and check your connection.',
         errorCode: 'NETWORK_ERROR',
         isNetworkError: true,
       })
@@ -89,6 +109,23 @@ export function normalizeApiError(error: unknown): ApiClientError {
           message = data.detail
             .map((item) => item?.msg || JSON.stringify(item))
             .join('; ')
+        } else if (data.detail && typeof data.detail === 'object') {
+          const nested = data.detail as {
+            error?: unknown
+            error_code?: unknown
+            message?: unknown
+          }
+          if (!errorCode) {
+            if (typeof nested.error === 'string' && nested.error.trim()) {
+              errorCode = nested.error
+            } else if (typeof nested.error_code === 'string' && nested.error_code.trim()) {
+              errorCode = nested.error_code
+            }
+          }
+          if (typeof nested.message === 'string' && nested.message.trim()) {
+            message = nested.message
+            detail = nested.message
+          }
         }
       }
       if ('detail' in data && typeof data.detail === 'string') {

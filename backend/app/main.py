@@ -22,6 +22,8 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 DEFAULT_DEV_CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
@@ -79,13 +81,17 @@ app.add_middleware(
 
 from app.db.database import init_db as _init_auth_db
 from app.routes.auth_routes import router as auth_router
+from app.routes.database_routes import router as database_router
 from app.routes.farmer_routes import router as farmer_router
+from app.routes.products_routes import router as products_router
 from app.routes.weather_routes import router as weather_router
 
 _init_auth_db()
 app.include_router(auth_router)
+app.include_router(database_router)
 app.include_router(farmer_router)
 app.include_router(weather_router)
+app.include_router(products_router)
 
 app.include_router(plant_router)
 app.include_router(disease_router)

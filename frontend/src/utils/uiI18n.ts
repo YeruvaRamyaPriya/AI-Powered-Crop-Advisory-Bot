@@ -7,6 +7,7 @@ export interface UiTranslations {
     chat: string
     voice: string
     knowledge: string
+    products: string
     farms: string
     settings: string
     signIn: string
@@ -66,6 +67,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       chat: 'AI Assistant',
       voice: 'Voice Assistant',
       knowledge: 'Knowledge Base',
+      products: 'Products',
       farms: 'Farm Profile',
       settings: 'Settings',
       signIn: 'Sign In',
@@ -132,6 +134,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       chat: 'AI सहायक',
       voice: 'वॉइस सहायक',
       knowledge: 'ज्ञान भंडार',
+      products: 'उत्पाद',
       farms: 'खेत प्रोफ़ाइल',
       settings: 'सेटिंग्स',
       signIn: 'साइन इन',
@@ -198,6 +201,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       chat: 'AI సహాయకుడు',
       voice: 'వాయిస్ సహాయకుడు',
       knowledge: 'వ్యవసాయ జ్ఞానం',
+      products: 'ఉత్పత్తులు',
       farms: 'పొలం వివరాలు',
       settings: 'సెట్టింగ్స్',
       signIn: 'సైన్ ఇన్',

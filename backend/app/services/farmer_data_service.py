@@ -1,15 +1,23 @@
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import io
 import json
+import logging
 from pathlib import Path
 import re
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 import uuid
 
 from PIL import Image, ImageOps
+from sqlalchemy import func
+from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session, selectinload
 
-from app.db.database import get_db_connection, get_uploads_dir
+from app.db.database import get_uploads_dir
+from app.db.models import CropRecord, DiagnosisRecord, FarmRecord
+from app.db.mysql import MySQLDatabaseError, SessionLocal
 from app.schemas.auth_schema import (
     DiagnosisHistoryDetailResponse,
     DiagnosisHistorySaveRequest,
@@ -19,9 +27,162 @@ from app.schemas.auth_schema import (
     FarmUpdateRequest,
 )
 
+logger = logging.getLogger(__name__)
+
+_MAX_CROP_NAME_LEN = 150
+
+
+class FarmerDataError(Exception):
+    """Secret-safe exception raised for farm persistence and validation errors."""
+
+    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
 
 def _utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _timestamp_to_iso(dt: Optional[datetime]) -> str:
+    if dt is None:
+        return _utc_iso()
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc).isoformat()
+    return dt.astimezone(timezone.utc).isoformat()
+
+
+def _parse_positive_int(value: Any) -> Optional[int]:
+    cleaned = str(value if value is not None else "").strip()
+    if not cleaned or not cleaned.isascii() or not cleaned.isdigit():
+        return None
+    parsed = int(cleaned)
+    return parsed if parsed > 0 else None
+
+
+def _to_area_decimal(size_acres: float) -> Decimal:
+    try:
+        return Decimal(str(round(float(size_acres), 2)))
+    except (InvalidOperation, ValueError, TypeError):
+        raise FarmerDataError(
+            "invalid_farm_area",
+            "Farm size must be a valid positive number.",
+            status_code=422,
+        ) from None
+
+
+def _normalize_crop_names(crops: list[str]) -> list[str]:
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw in crops:
+        cleaned = str(raw).strip()
+        if not cleaned:
+            continue
+        if len(cleaned) > _MAX_CROP_NAME_LEN:
+            raise FarmerDataError(
+                "invalid_crop_name",
+                f"Each crop name must be {_MAX_CROP_NAME_LEN} characters or fewer.",
+                status_code=422,
+            )
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            normalized.append(cleaned)
+    return normalized
+
+
+def _sync_farm_crops(session: Session, farm_id: int, crop_names: list[str]) -> None:
+    """
+    Synchronize normalized `crops` rows for a farm inside the caller's transaction:
+    - Existing crops whose case-insensitive name remains are preserved in place
+      (retaining crop_id, scientific_name, variety, planting_date, season, status, etc.).
+    - Removed crops are deleted.
+    - New crops are inserted with default status='growing'.
+    """
+    desired_names = _normalize_crop_names(crop_names)
+    desired_by_key = {name.lower(): name for name in desired_names}
+
+    existing_rows = (
+        session.query(CropRecord)
+        .filter(CropRecord.farm_id == farm_id)
+        .order_by(CropRecord.crop_id.asc())
+        .all()
+    )
+    existing_by_key: dict[str, CropRecord] = {}
+    for row in existing_rows:
+        key = (row.crop_name or "").strip().lower()
+        if key not in desired_by_key or key in existing_by_key:
+            session.delete(row)
+        else:
+            existing_by_key[key] = row
+            if row.crop_name != desired_by_key[key]:
+                row.crop_name = desired_by_key[key]
+
+    for name in desired_names:
+        if name.lower() not in existing_by_key:
+            session.add(
+                CropRecord(
+                    farm_id=farm_id,
+                    crop_name=name,
+                    status="growing",
+                )
+            )
+
+
+@contextmanager
+def _mysql_farm_session_scope(db: Optional[Session] = None) -> Iterator[Session]:
+    owns_session = db is None
+    try:
+        session = db if db is not None else SessionLocal()
+    except MySQLDatabaseError as exc:
+        logger.warning("MySQL farm session creation failed (%s).", exc.error_code)
+        raise FarmerDataError(
+            "database_unavailable",
+            "Farm database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    except SQLAlchemyError as exc:
+        logger.warning("SQLAlchemy farm session error (%s).", type(exc).__name__)
+        raise FarmerDataError(
+            "database_unavailable",
+            "Farm database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+
+    try:
+        yield session
+    except FarmerDataError:
+        session.rollback()
+        raise
+    except (IntegrityError, DataError) as exc:
+        session.rollback()
+        logger.warning("MySQL farm data constraint error (%s).", type(exc).__name__)
+        raise FarmerDataError(
+            "farm_data_invalid",
+            "Farm details could not be saved due to invalid or conflicting values.",
+            status_code=422,
+        ) from None
+    except MySQLDatabaseError as exc:
+        session.rollback()
+        logger.warning("MySQL farm operation failed (%s).", exc.error_code)
+        raise FarmerDataError(
+            "database_unavailable",
+            "Farm database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    except SQLAlchemyError as exc:
+        session.rollback()
+        logger.warning("SQLAlchemy farm query failed (%s).", type(exc).__name__)
+        raise FarmerDataError(
+            "database_unavailable",
+            "Farm database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    finally:
+        if owns_session:
+            session.close()
 
 
 def _safe_id_part(value: str) -> str:
@@ -66,50 +227,230 @@ def _save_user_image_bytes(
         return None
 
 
-def _row_to_farm(row: Any) -> FarmResponse:
-    try:
-        crops = json.loads(row["crops_json"] or "[]")
-        if not isinstance(crops, list):
-            crops = []
-    except Exception:
-        crops = []
+def _farm_record_to_response(
+    farm: FarmRecord,
+    created_at_epoch: Any = None,
+    updated_at_epoch: Any = None,
+) -> FarmResponse:
+    created_at_iso = _epoch_to_utc_iso(created_at_epoch, farm.created_at)
+    updated_at_iso = _epoch_to_utc_iso(
+        updated_at_epoch if updated_at_epoch is not None else created_at_epoch,
+        farm.updated_at or farm.created_at,
+    )
     return FarmResponse(
-        id=row["id"],
-        user_id=row["user_id"],
-        name=row["name"],
-        location=row["location"],
-        size_acres=float(row["size_acres"]),
-        soil_type=row["soil_type"],
-        irrigation_type=row["irrigation_type"],
-        crops=[str(c) for c in crops],
-        notes=row["notes"] or "",
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
+        id=str(farm.farm_id),
+        user_id=str(farm.user_id),
+        name=farm.farm_name,
+        location=farm.location or "",
+        size_acres=float(farm.area) if farm.area is not None else 0.0,
+        soil_type=farm.soil_type or "Loam",
+        irrigation_type=farm.irrigation_type if farm.irrigation_type is not None else "Drip",
+        crops=[crop.crop_name for crop in farm.crops_rel],
+        notes=farm.notes or "",
+        created_at=created_at_iso,
+        updated_at=updated_at_iso,
     )
 
 
-def _row_to_history_summary(row: Any) -> DiagnosisHistorySummaryItem:
-    has_image = bool(row["image_rel_path"])
+def _to_confidence_decimal(value: Any) -> Optional[Decimal]:
+    if value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num or num < -99.99999 or num > 99.99999:
+        return None
+    return Decimal(f"{round(num, 5):.5f}")
+
+
+def _epoch_to_utc_iso(epoch: Any, fallback_dt: Optional[datetime]) -> str:
+    if epoch is not None:
+        try:
+            return datetime.fromtimestamp(float(epoch), tz=timezone.utc).isoformat()
+        except (TypeError, ValueError, OSError):
+            pass
+    return _timestamp_to_iso(fallback_dt)
+
+
+def _safe_truncate(value: Any, max_len: int) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = str(value).strip()
+    if not cleaned:
+        return None
+    return cleaned[:max_len]
+
+
+def _normalize_json_dict(value: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(value, dict):
+        return None
+    return json.loads(json.dumps(value))
+
+
+def _unlink_upload_if_safe(image_rel_path: Optional[str]) -> None:
+    if not image_rel_path:
+        return
+    uploads_root = get_uploads_dir().resolve()
+    candidate = (uploads_root / image_rel_path).resolve()
+    if str(candidate).startswith(str(uploads_root)) and candidate.is_file():
+        try:
+            candidate.unlink()
+        except OSError:
+            pass
+
+
+def _derive_diagnosis_metadata(
+    report: dict[str, Any],
+    extracted: dict[str, Any],
+) -> dict[str, Any]:
+    plant_info = report.get("plant_identification") if isinstance(report.get("plant_identification"), dict) else {}
+    disease_info = (
+        report.get("predicted_disease")
+        or report.get("disease_prediction")
+        or {}
+    )
+    if not isinstance(disease_info, dict):
+        disease_info = {}
+    guidance = (
+        report.get("agricultural_guidance")
+        or report.get("guidance")
+        or {}
+    )
+    if not isinstance(guidance, dict):
+        guidance = {}
+
+    raw_plant = plant_info.get("predicted_plant")
+    scientific_name = None
+    if isinstance(raw_plant, dict):
+        scientific_name = _safe_truncate(raw_plant.get("scientific_name"), 200)
+
+    model_info = report.get("model_info") if isinstance(report.get("model_info"), dict) else {}
+    plant_model_info = plant_info.get("model_info") if isinstance(plant_info.get("model_info"), dict) else {}
+    model_name = _safe_truncate(
+        model_info.get("model_version")
+        or model_info.get("architecture")
+        or plant_model_info.get("model_name"),
+        100,
+    )
+
+    severity = _safe_truncate(
+        disease_info.get("severity") or report.get("severity"),
+        50,
+    )
+
+    disease_status = str(extracted.get("disease_status") or "unknown")
+    tier = extracted.get("crop_support_tier")
+    is_ood = bool(report.get("is_out_of_distribution"))
+    expert_required = (
+        disease_status in {"uncertain_disease", "plant_identification_uncertain", "unsupported_crop"}
+        or is_ood
+        or tier == "experimental"
+    )
+    if disease_status == "model_not_ready":
+        diagnosis_status = "failed"
+    elif expert_required:
+        diagnosis_status = "review_required"
+    else:
+        diagnosis_status = "completed"
+
+    weather = report.get("weather")
+    sections = (
+        json.loads(extracted["structured_sections_json"])
+        if extracted.get("structured_sections_json")
+        else None
+    )
+    sources = json.loads(extracted["sources_json"]) if extracted.get("sources_json") else []
+    treatment_recommendation: dict[str, Any] = {
+        "language": extracted["language"],
+        "summary": extracted["summary"],
+        "weather": weather if isinstance(weather, dict) else None,
+        "structured_sections": sections if isinstance(sections, dict) else None,
+        "sources": sources if isinstance(sources, list) else [],
+    }
+    if guidance.get("nonchemical_priority_notice"):
+        treatment_recommendation["nonchemical_priority_notice"] = str(
+            guidance["nonchemical_priority_notice"]
+        )
+
+    return {
+        "scientific_name": scientific_name,
+        "plant_identification": _normalize_json_dict(plant_info) if plant_info else None,
+        "disease_prediction": _normalize_json_dict(disease_info) if disease_info else None,
+        "severity": severity,
+        "treatment_recommendation": _normalize_json_dict(treatment_recommendation),
+        "model_name": model_name,
+        "expert_consultation_required": expert_required,
+        "diagnosis_status": diagnosis_status,
+        "report_json": _normalize_json_dict(report),
+    }
+
+
+def _diagnosis_record_to_summary(
+    record: DiagnosisRecord,
+    created_at_epoch: Any = None,
+) -> DiagnosisHistorySummaryItem:
+    has_image = bool(record.image_url)
+    lang = record.language if record.language in {"en", "hi", "te"} else "en"
     return DiagnosisHistorySummaryItem(
-        id=row["id"],
-        user_id=row["user_id"],
-        farm_id=row["farm_id"],
-        filename=row["filename"],
+        id=str(record.diagnosis_id),
+        user_id=str(record.user_id),
+        farm_id=str(record.farm_id) if record.farm_id is not None else None,
+        filename=record.filename or "crop_photo.jpg",
         has_image=has_image,
-        image_url=f"/api/history/{row['id']}/image" if has_image else None,
-        plant_name=row["plant_name"],
-        crop_identification_source=row["crop_identification_source"] or "bioclip",
-        bioclip_verified=bool(row["bioclip_verified"]),
-        plant_status=row["plant_status"],
-        plant_confidence=row["plant_confidence"],
-        disease_name=row["disease_name"],
-        disease_status=row["disease_status"],
-        disease_confidence=row["disease_confidence"],
-        is_healthy=None if row["is_healthy"] is None else bool(row["is_healthy"]),
-        crop_support_tier=row["crop_support_tier"],
-        language=row["language"] or "en",
-        summary=row["summary"] or "",
-        created_at=row["created_at"],
+        image_url=f"/api/history/{record.diagnosis_id}/image" if has_image else None,
+        plant_name=record.plant_name,
+        crop_identification_source=record.crop_identification_source or "bioclip",
+        bioclip_verified=True if record.bioclip_verified is None else bool(record.bioclip_verified),
+        plant_status=record.plant_status or "unknown",
+        plant_confidence=(
+            float(record.plant_confidence) if record.plant_confidence is not None else None
+        ),
+        disease_name=record.disease_name,
+        disease_status=record.disease_status,
+        disease_confidence=(
+            float(record.disease_confidence) if record.disease_confidence is not None else None
+        ),
+        is_healthy=None if record.is_healthy is None else bool(record.is_healthy),
+        crop_support_tier=record.crop_support_tier,
+        language=lang,  # type: ignore[arg-type]
+        summary=record.summary or "",
+        created_at=_epoch_to_utc_iso(created_at_epoch, record.created_at),
+    )
+
+
+def _diagnosis_record_to_detail(
+    record: DiagnosisRecord,
+    created_at_epoch: Any = None,
+) -> DiagnosisHistoryDetailResponse:
+    summary_item = _diagnosis_record_to_summary(record, created_at_epoch=created_at_epoch)
+    rec = record.treatment_recommendation if isinstance(record.treatment_recommendation, dict) else {}
+    report = record.report_json if isinstance(record.report_json, dict) else None
+    guidance = (
+        report.get("agricultural_guidance")
+        if isinstance(report, dict) and isinstance(report.get("agricultural_guidance"), dict)
+        else {}
+    )
+
+    weather = rec.get("weather")
+    if weather is None and isinstance(report, dict) and isinstance(report.get("weather"), dict):
+        weather = report.get("weather")
+
+    sections = rec.get("structured_sections")
+    if sections is None and isinstance(guidance.get("structured_sections"), dict):
+        sections = guidance.get("structured_sections")
+
+    sources = rec.get("sources")
+    if not isinstance(sources, list):
+        raw_sources = guidance.get("sources")
+        sources = raw_sources if isinstance(raw_sources, list) else []
+
+    return DiagnosisHistoryDetailResponse(
+        **summary_item.model_dump(),
+        weather=weather,
+        structured_sections=sections,
+        sources=sources,
+        report=report,
     )
 
 
@@ -189,241 +530,386 @@ def _extract_history_fields(report: dict[str, Any]) -> dict[str, Any]:
 
 
 class FarmerDataService:
-    # Farms
-    def list_farms(self, user_id: str) -> list[FarmResponse]:
-        with get_db_connection() as conn:
-            rows = conn.execute(
-                "SELECT * FROM farms WHERE user_id = ? ORDER BY updated_at DESC",
-                (user_id,),
-            ).fetchall()
-        return [_row_to_farm(r) for r in rows]
-
-    def create_farm(self, user_id: str, req: FarmCreateRequest) -> FarmResponse:
-        now = _utc_iso()
-        farm_id = f"farm_{uuid.uuid4().hex[:14]}"
-        with get_db_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO farms (
-                    id, user_id, name, location, size_acres, soil_type,
-                    irrigation_type, crops_json, notes, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    farm_id,
-                    user_id,
-                    req.name.strip(),
-                    req.location.strip(),
-                    float(req.size_acres),
-                    req.soil_type.strip(),
-                    req.irrigation_type.strip(),
-                    json.dumps([c.strip() for c in req.crops if c.strip()]),
-                    req.notes.strip(),
-                    now,
-                    now,
-                ),
+    # Farms (MySQL `farms` + normalized `crops`)
+    def list_farms(self, user_id: str, db: Optional[Session] = None) -> list[FarmResponse]:
+        mysql_user_id = _parse_positive_int(user_id)
+        if mysql_user_id is None:
+            return []
+        with _mysql_farm_session_scope(db) as session:
+            rows = (
+                session.query(
+                    FarmRecord,
+                    func.unix_timestamp(FarmRecord.created_at).label("created_at_epoch"),
+                    func.unix_timestamp(FarmRecord.updated_at).label("updated_at_epoch"),
+                )
+                .options(selectinload(FarmRecord.crops_rel))
+                .filter(FarmRecord.user_id == mysql_user_id)
+                .order_by(FarmRecord.updated_at.desc(), FarmRecord.farm_id.desc())
+                .all()
             )
-            row = conn.execute(
-                "SELECT * FROM farms WHERE id = ? AND user_id = ?",
-                (farm_id, user_id),
-            ).fetchone()
-        return _row_to_farm(row)
+            return [
+                _farm_record_to_response(
+                    row[0],
+                    created_at_epoch=row[1],
+                    updated_at_epoch=row[2],
+                )
+                for row in rows
+            ]
+
+    def create_farm(
+        self,
+        user_id: str,
+        req: FarmCreateRequest,
+        db: Optional[Session] = None,
+    ) -> FarmResponse:
+        mysql_user_id = _parse_positive_int(user_id)
+        if mysql_user_id is None:
+            raise FarmerDataError("user_not_found", "Account not found.", status_code=404)
+
+        crop_names = _normalize_crop_names(req.crops)
+        area_decimal = _to_area_decimal(req.size_acres)
+        with _mysql_farm_session_scope(db) as session:
+            farm = FarmRecord(
+                user_id=mysql_user_id,
+                farm_name=req.name.strip(),
+                location=req.location.strip(),
+                area=area_decimal,
+                area_unit="acres",
+                soil_type=req.soil_type.strip() or "Loam",
+                irrigation_type=req.irrigation_type.strip() or "Drip",
+                notes=req.notes.strip(),
+            )
+            session.add(farm)
+            session.flush()
+            if crop_names:
+                _sync_farm_crops(session, farm.farm_id, crop_names)
+                session.flush()
+            farm_id = farm.farm_id
+            session.commit()
+
+            reloaded = (
+                session.query(
+                    FarmRecord,
+                    func.unix_timestamp(FarmRecord.created_at).label("created_at_epoch"),
+                    func.unix_timestamp(FarmRecord.updated_at).label("updated_at_epoch"),
+                )
+                .options(selectinload(FarmRecord.crops_rel))
+                .filter(FarmRecord.farm_id == farm_id, FarmRecord.user_id == mysql_user_id)
+                .first()
+            )
+            assert reloaded is not None
+            return _farm_record_to_response(
+                reloaded[0],
+                created_at_epoch=reloaded[1],
+                updated_at_epoch=reloaded[2],
+            )
 
     def update_farm(
         self,
         user_id: str,
         farm_id: str,
         req: FarmUpdateRequest,
+        db: Optional[Session] = None,
     ) -> Optional[FarmResponse]:
-        now = _utc_iso()
-        with get_db_connection() as conn:
-            existing = conn.execute(
-                "SELECT * FROM farms WHERE id = ? AND user_id = ?",
-                (farm_id, user_id),
-            ).fetchone()
-            if existing is None:
+        mysql_user_id = _parse_positive_int(user_id)
+        mysql_farm_id = _parse_positive_int(farm_id)
+        if mysql_user_id is None or mysql_farm_id is None:
+            return None
+
+        with _mysql_farm_session_scope(db) as session:
+            farm = (
+                session.query(FarmRecord)
+                .filter(FarmRecord.farm_id == mysql_farm_id, FarmRecord.user_id == mysql_user_id)
+                .first()
+            )
+            if farm is None:
                 return None
 
-            crops = (
-                json.dumps([c.strip() for c in req.crops if c.strip()])
-                if req.crops is not None
-                else existing["crops_json"]
-            )
-            conn.execute(
-                """
-                UPDATE farms
-                SET name = ?, location = ?, size_acres = ?, soil_type = ?,
-                    irrigation_type = ?, crops_json = ?, notes = ?, updated_at = ?
-                WHERE id = ? AND user_id = ?
-                """,
-                (
-                    req.name.strip() if req.name is not None else existing["name"],
-                    req.location.strip() if req.location is not None else existing["location"],
-                    float(req.size_acres) if req.size_acres is not None else float(existing["size_acres"]),
-                    req.soil_type.strip() if req.soil_type is not None else existing["soil_type"],
-                    req.irrigation_type.strip()
-                    if req.irrigation_type is not None
-                    else existing["irrigation_type"],
-                    crops,
-                    req.notes.strip() if req.notes is not None else existing["notes"],
-                    now,
-                    farm_id,
-                    user_id,
-                ),
-            )
-            row = conn.execute(
-                "SELECT * FROM farms WHERE id = ? AND user_id = ?",
-                (farm_id, user_id),
-            ).fetchone()
-        return _row_to_farm(row)
+            if req.name is not None:
+                farm.farm_name = req.name.strip()
+            if req.location is not None:
+                farm.location = req.location.strip()
+            if req.size_acres is not None:
+                farm.area = _to_area_decimal(req.size_acres)
+                farm.area_unit = "acres"
+            if req.soil_type is not None:
+                farm.soil_type = req.soil_type.strip() or "Loam"
+            if req.irrigation_type is not None:
+                farm.irrigation_type = req.irrigation_type.strip() or "Drip"
+            if req.notes is not None:
+                farm.notes = req.notes.strip()
+            if req.crops is not None:
+                _sync_farm_crops(session, farm.farm_id, req.crops)
 
-    def delete_farm(self, user_id: str, farm_id: str) -> bool:
-        with get_db_connection() as conn:
-            cur = conn.execute(
-                "DELETE FROM farms WHERE id = ? AND user_id = ?",
-                (farm_id, user_id),
-            )
-            return cur.rowcount > 0
+            # Force updated_at refresh even when only normalized child `crops` changed.
+            farm.updated_at = func.current_timestamp()
+            session.flush()
+            session.commit()
 
-    # Diagnosis history
+            reloaded = (
+                session.query(
+                    FarmRecord,
+                    func.unix_timestamp(FarmRecord.created_at).label("created_at_epoch"),
+                    func.unix_timestamp(FarmRecord.updated_at).label("updated_at_epoch"),
+                )
+                .options(selectinload(FarmRecord.crops_rel))
+                .filter(FarmRecord.farm_id == mysql_farm_id, FarmRecord.user_id == mysql_user_id)
+                .first()
+            )
+            assert reloaded is not None
+            return _farm_record_to_response(
+                reloaded[0],
+                created_at_epoch=reloaded[1],
+                updated_at_epoch=reloaded[2],
+            )
+
+    def delete_farm(
+        self,
+        user_id: str,
+        farm_id: str,
+        db: Optional[Session] = None,
+    ) -> bool:
+        mysql_user_id = _parse_positive_int(user_id)
+        mysql_farm_id = _parse_positive_int(farm_id)
+        if mysql_user_id is None or mysql_farm_id is None:
+            return False
+
+        with _mysql_farm_session_scope(db) as session:
+            farm = (
+                session.query(FarmRecord)
+                .filter(FarmRecord.farm_id == mysql_farm_id, FarmRecord.user_id == mysql_user_id)
+                .first()
+            )
+            if farm is None:
+                return False
+            session.delete(farm)
+            session.commit()
+            return True
+
+    # Diagnosis history (MySQL `diagnoses`; images remain on filesystem)
     def save_history_record(
         self,
         *,
         user_id: str,
         req: DiagnosisHistorySaveRequest,
         raw_image_bytes: Optional[bytes] = None,
+        db: Optional[Session] = None,
     ) -> DiagnosisHistoryDetailResponse:
-        now = _utc_iso()
-        record_id = f"diag_{uuid.uuid4().hex[:16]}"
+        mysql_user_id = _parse_positive_int(user_id)
+        if mysql_user_id is None:
+            raise FarmerDataError("user_not_found", "Account not found.", status_code=404)
+
         extracted = _extract_history_fields(req.report)
+        meta = _derive_diagnosis_metadata(req.report, extracted)
+        image_token = f"diag_{uuid.uuid4().hex[:16]}"
         image_rel_path = _save_user_image_bytes(
-            user_id=user_id,
-            record_id=record_id,
+            user_id=str(mysql_user_id),
+            record_id=image_token,
             image_bytes=raw_image_bytes,
             image_data_base64=req.image_data_base64,
         )
 
-        with get_db_connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO diagnosis_history (
-                    id, user_id, farm_id, filename, image_rel_path, plant_name,
-                    crop_identification_source, bioclip_verified, plant_status,
-                    plant_confidence, disease_name, disease_status, disease_confidence,
-                    is_healthy, crop_support_tier, language, weather_json,
-                    structured_sections_json, sources_json, summary, report_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    record_id,
-                    user_id,
-                    req.farm_id,
-                    req.filename[:255],
-                    image_rel_path,
-                    extracted["plant_name"],
-                    extracted["crop_identification_source"],
-                    extracted["bioclip_verified"],
-                    extracted["plant_status"],
-                    extracted["plant_confidence"],
-                    extracted["disease_name"],
-                    extracted["disease_status"],
-                    extracted["disease_confidence"],
-                    extracted["is_healthy"],
-                    extracted["crop_support_tier"],
-                    extracted["language"],
-                    extracted["weather_json"],
-                    extracted["structured_sections_json"],
-                    extracted["sources_json"],
-                    extracted["summary"],
-                    extracted["report_json"],
-                    now,
-                ),
-            )
-            row = conn.execute(
-                "SELECT * FROM diagnosis_history WHERE id = ? AND user_id = ?",
-                (record_id, user_id),
-            ).fetchone()
-        return self._row_to_history_detail(row)
+        try:
+            with _mysql_farm_session_scope(db) as session:
+                resolved_farm_id: Optional[int] = None
+                if req.farm_id is not None and str(req.farm_id).strip():
+                    parsed_farm_id = _parse_positive_int(req.farm_id)
+                    if parsed_farm_id is None:
+                        raise FarmerDataError(
+                            "farm_not_found",
+                            "Farm record was not found for this account.",
+                            status_code=404,
+                        )
+                    owned_farm = (
+                        session.query(FarmRecord.farm_id)
+                        .filter(
+                            FarmRecord.farm_id == parsed_farm_id,
+                            FarmRecord.user_id == mysql_user_id,
+                        )
+                        .first()
+                    )
+                    if owned_farm is None:
+                        raise FarmerDataError(
+                            "farm_not_found",
+                            "Farm record was not found for this account.",
+                            status_code=404,
+                        )
+                    resolved_farm_id = int(owned_farm[0])
 
-    def _row_to_history_detail(self, row: Any) -> DiagnosisHistoryDetailResponse:
-        summary_item = _row_to_history_summary(row)
-        weather = json.loads(row["weather_json"]) if row["weather_json"] else None
-        sections = (
-            json.loads(row["structured_sections_json"])
-            if row["structured_sections_json"]
-            else None
-        )
-        sources = json.loads(row["sources_json"]) if row["sources_json"] else []
-        report = json.loads(row["report_json"]) if row["report_json"] else None
-        return DiagnosisHistoryDetailResponse(
-            **summary_item.model_dump(),
-            weather=weather,
-            structured_sections=sections,
-            sources=sources,
-            report=report,
-        )
+                resolved_crop_id: Optional[int] = None
+                if resolved_farm_id is not None and extracted.get("plant_name"):
+                    crop_name_lower = str(extracted["plant_name"]).strip().lower()
+                    matched_crop = (
+                        session.query(CropRecord.crop_id)
+                        .filter(
+                            CropRecord.farm_id == resolved_farm_id,
+                            func.lower(CropRecord.crop_name) == crop_name_lower,
+                        )
+                        .order_by(CropRecord.crop_id.asc())
+                        .first()
+                    )
+                    if matched_crop is not None:
+                        resolved_crop_id = int(matched_crop[0])
 
-    def list_history(self, user_id: str, limit: int = 30) -> list[DiagnosisHistorySummaryItem]:
+                record = DiagnosisRecord(
+                    user_id=mysql_user_id,
+                    farm_id=resolved_farm_id,
+                    crop_id=resolved_crop_id,
+                    image_url=image_rel_path,
+                    plant_name=_safe_truncate(extracted["plant_name"], 150),
+                    scientific_name=meta["scientific_name"],
+                    plant_confidence=_to_confidence_decimal(extracted["plant_confidence"]),
+                    plant_identification=meta["plant_identification"],
+                    disease_name=_safe_truncate(extracted["disease_name"], 200),
+                    disease_confidence=_to_confidence_decimal(extracted["disease_confidence"]),
+                    disease_prediction=meta["disease_prediction"],
+                    severity=meta["severity"],
+                    treatment_recommendation=meta["treatment_recommendation"],
+                    model_name=meta["model_name"],
+                    expert_consultation_required=meta["expert_consultation_required"],
+                    diagnosis_status=meta["diagnosis_status"],
+                    filename=(req.filename.strip()[:255] or "crop_photo.jpg"),
+                    crop_identification_source=_safe_truncate(
+                        extracted["crop_identification_source"], 100
+                    )
+                    or "bioclip",
+                    bioclip_verified=bool(extracted["bioclip_verified"]),
+                    plant_status=_safe_truncate(extracted["plant_status"], 50) or "unknown",
+                    disease_status=_safe_truncate(extracted["disease_status"], 50) or "unknown",
+                    is_healthy=(
+                        None if extracted["is_healthy"] is None else bool(extracted["is_healthy"])
+                    ),
+                    crop_support_tier=_safe_truncate(extracted["crop_support_tier"], 50),
+                    language=_safe_truncate(extracted["language"], 30) or "en",
+                    summary=extracted["summary"],
+                    report_json=meta["report_json"],
+                )
+                session.add(record)
+                session.flush()
+                diagnosis_id = record.diagnosis_id
+                session.commit()
+
+                row = (
+                    session.query(
+                        DiagnosisRecord,
+                        func.unix_timestamp(DiagnosisRecord.created_at).label("created_at_epoch"),
+                    )
+                    .filter(
+                        DiagnosisRecord.diagnosis_id == diagnosis_id,
+                        DiagnosisRecord.user_id == mysql_user_id,
+                    )
+                    .first()
+                )
+                assert row is not None
+                return _diagnosis_record_to_detail(row[0], created_at_epoch=row[1])
+        except Exception:
+            _unlink_upload_if_safe(image_rel_path)
+            raise
+
+    def list_history(
+        self,
+        user_id: str,
+        limit: int = 30,
+        db: Optional[Session] = None,
+    ) -> list[DiagnosisHistorySummaryItem]:
+        mysql_user_id = _parse_positive_int(user_id)
+        if mysql_user_id is None:
+            return []
         safe_limit = max(1, min(limit, 100))
-        with get_db_connection() as conn:
-            rows = conn.execute(
-                """
-                SELECT * FROM diagnosis_history
-                WHERE user_id = ?
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (user_id, safe_limit),
-            ).fetchall()
-        return [_row_to_history_summary(r) for r in rows]
+        with _mysql_farm_session_scope(db) as session:
+            rows = (
+                session.query(
+                    DiagnosisRecord,
+                    func.unix_timestamp(DiagnosisRecord.created_at).label("created_at_epoch"),
+                )
+                .filter(DiagnosisRecord.user_id == mysql_user_id)
+                .order_by(DiagnosisRecord.created_at.desc(), DiagnosisRecord.diagnosis_id.desc())
+                .limit(safe_limit)
+                .all()
+            )
+            return [
+                _diagnosis_record_to_summary(row[0], created_at_epoch=row[1]) for row in rows
+            ]
 
     def get_history_detail(
         self,
         user_id: str,
         record_id: str,
+        db: Optional[Session] = None,
     ) -> Optional[DiagnosisHistoryDetailResponse]:
-        with get_db_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM diagnosis_history WHERE id = ? AND user_id = ?",
-                (record_id, user_id),
-            ).fetchone()
-        if row is None:
+        mysql_user_id = _parse_positive_int(user_id)
+        mysql_record_id = _parse_positive_int(record_id)
+        if mysql_user_id is None or mysql_record_id is None:
             return None
-        return self._row_to_history_detail(row)
-
-    def delete_history(self, user_id: str, record_id: str) -> bool:
-        with get_db_connection() as conn:
-            row = conn.execute(
-                "SELECT image_rel_path FROM diagnosis_history WHERE id = ? AND user_id = ?",
-                (record_id, user_id),
-            ).fetchone()
-            if row is None:
-                return False
-            conn.execute(
-                "DELETE FROM diagnosis_history WHERE id = ? AND user_id = ?",
-                (record_id, user_id),
+        with _mysql_farm_session_scope(db) as session:
+            row = (
+                session.query(
+                    DiagnosisRecord,
+                    func.unix_timestamp(DiagnosisRecord.created_at).label("created_at_epoch"),
+                )
+                .filter(
+                    DiagnosisRecord.diagnosis_id == mysql_record_id,
+                    DiagnosisRecord.user_id == mysql_user_id,
+                )
+                .first()
             )
+            if row is None:
+                return None
+            return _diagnosis_record_to_detail(row[0], created_at_epoch=row[1])
 
-        if row["image_rel_path"]:
-            uploads_root = get_uploads_dir().resolve()
-            candidate = (uploads_root / row["image_rel_path"]).resolve()
-            if str(candidate).startswith(str(uploads_root)) and candidate.is_file():
-                try:
-                    candidate.unlink()
-                except OSError:
-                    pass
+    def delete_history(
+        self,
+        user_id: str,
+        record_id: str,
+        db: Optional[Session] = None,
+    ) -> bool:
+        mysql_user_id = _parse_positive_int(user_id)
+        mysql_record_id = _parse_positive_int(record_id)
+        if mysql_user_id is None or mysql_record_id is None:
+            return False
+
+        image_rel_path: Optional[str] = None
+        with _mysql_farm_session_scope(db) as session:
+            record = (
+                session.query(DiagnosisRecord)
+                .filter(
+                    DiagnosisRecord.diagnosis_id == mysql_record_id,
+                    DiagnosisRecord.user_id == mysql_user_id,
+                )
+                .first()
+            )
+            if record is None:
+                return False
+            image_rel_path = record.image_url
+            session.delete(record)
+            session.commit()
+
+        _unlink_upload_if_safe(image_rel_path)
         return True
 
-    def get_history_image_path(self, user_id: str, record_id: str) -> Optional[Path]:
-        with get_db_connection() as conn:
-            row = conn.execute(
-                "SELECT image_rel_path FROM diagnosis_history WHERE id = ? AND user_id = ?",
-                (record_id, user_id),
-            ).fetchone()
-        if row is None or not row["image_rel_path"]:
+    def get_history_image_path(
+        self,
+        user_id: str,
+        record_id: str,
+        db: Optional[Session] = None,
+    ) -> Optional[Path]:
+        mysql_user_id = _parse_positive_int(user_id)
+        mysql_record_id = _parse_positive_int(record_id)
+        if mysql_user_id is None or mysql_record_id is None:
+            return None
+        with _mysql_farm_session_scope(db) as session:
+            row = (
+                session.query(DiagnosisRecord.image_url)
+                .filter(
+                    DiagnosisRecord.diagnosis_id == mysql_record_id,
+                    DiagnosisRecord.user_id == mysql_user_id,
+                )
+                .first()
+            )
+        if row is None or not row[0]:
             return None
         uploads_root = get_uploads_dir().resolve()
-        candidate = (uploads_root / row["image_rel_path"]).resolve()
+        candidate = (uploads_root / str(row[0])).resolve()
         if not str(candidate).startswith(str(uploads_root)) or not candidate.is_file():
             return None
         return candidate

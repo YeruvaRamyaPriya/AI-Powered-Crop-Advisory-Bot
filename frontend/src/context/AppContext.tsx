@@ -3,17 +3,23 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import {
+  addChatConversationMessage,
   clearStoredToken,
+  createChatConversation,
   createFarmRecord,
+  deleteChatConversation,
   deleteDiagnosisHistoryItem,
   deleteFarmRecord,
   fetchCurrentUser,
   fileToCompressedBase64,
+  getChatConversation,
   getStoredToken,
+  listChatConversations,
   listDiagnosisHistory,
   listFarms,
   loginAccount,
@@ -24,13 +30,19 @@ import {
   updateCurrentUser,
   updateFarmRecord,
   type BackendFarmRecord,
+  type ChatConversationSummaryRecord,
   type HistorySummaryRecord,
   type LoginPayload,
   type SignUpPayload,
   type UpdateProfilePayload,
   type UserProfile,
 } from '../services'
-import type { DiseaseDetectResponse } from '../types/api'
+import type {
+  ChatSourceCitation,
+  DiseaseDetectResponse,
+  KnowledgeBaseStatus,
+  SupportedLanguage,
+} from '../types/api'
 import type {
   AppSettings,
   ChatMessageItem,
@@ -38,6 +50,13 @@ import type {
   FarmerUserProfile,
   FarmProfile,
 } from '../types/app'
+import {
+  buildConversationTitle,
+  mapConversationMessageToItem,
+  mergeChatMessageWithoutDuplicate,
+  partitionConversationsByChannel,
+  type ChatChannel,
+} from '../utils/chatHistory'
 import { createId, readStorage, writeStorage } from '../utils/formatters'
 
 const STORAGE_KEYS = {
@@ -113,6 +132,26 @@ function mapHistoryItem(h: HistorySummaryRecord): DiagnosisHistoryItem {
   }
 }
 
+interface PersistMessageParams {
+  conversationId?: string | null
+  firstMessageTitle?: string
+  tempId?: string
+  role: 'user' | 'assistant'
+  content: string
+  language: SupportedLanguage
+  model?: string
+  ragGrounded?: boolean
+  knowledgeBaseStatus?: KnowledgeBaseStatus
+  sources?: ChatSourceCitation[]
+  evidenceNotice?: string | null
+}
+
+interface PersistMessageResult {
+  conversationId: string | null
+  messageId: string | null
+  saved: boolean
+}
+
 interface AppContextValue {
   user: FarmerUserProfile | null
   isAuthenticated: boolean
@@ -138,11 +177,27 @@ interface AppContextValue {
   deleteDiagnosisRecord: (recordId: string) => Promise<void>
   refreshWorkspaceData: () => Promise<void>
   chatMessages: ChatMessageItem[]
+  chatConversations: ChatConversationSummaryRecord[]
+  activeChatConversationId: string | null
+  chatHistoryLoading: boolean
   addChatMessage: (message: Omit<ChatMessageItem, 'id' | 'timestamp'>) => ChatMessageItem
   clearChatMessages: () => void
+  selectChatConversation: (conversationId: string) => Promise<void>
+  startNewChatConversation: () => void
+  deleteChatConversationById: (conversationId: string) => Promise<void>
   voiceMessages: ChatMessageItem[]
+  voiceConversations: ChatConversationSummaryRecord[]
+  activeVoiceConversationId: string | null
+  voiceHistoryLoading: boolean
   addVoiceMessage: (message: Omit<ChatMessageItem, 'id' | 'timestamp'>) => ChatMessageItem
   clearVoiceMessages: () => void
+  selectVoiceConversation: (conversationId: string) => Promise<void>
+  startNewVoiceConversation: () => void
+  deleteVoiceConversationById: (conversationId: string) => Promise<void>
+  persistConversationMessage: (
+    channel: ChatChannel,
+    params: PersistMessageParams,
+  ) => Promise<PersistMessageResult>
   settings: AppSettings
   updateSettings: (patch: Partial<AppSettings>) => void
   updateNotificationPrefs: (patch: Partial<AppSettings['notifications']>) => void
@@ -159,11 +214,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
   const [diagnosisHistory, setDiagnosisHistory] = useState<DiagnosisHistoryItem[]>([])
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>(() =>
-    readStorage<ChatMessageItem[]>(STORAGE_KEYS.chat, []),
+    getStoredToken() ? [] : readStorage<ChatMessageItem[]>(STORAGE_KEYS.chat, []),
   )
   const [voiceMessages, setVoiceMessages] = useState<ChatMessageItem[]>(() =>
-    readStorage<ChatMessageItem[]>(STORAGE_KEYS.voice, []),
+    getStoredToken() ? [] : readStorage<ChatMessageItem[]>(STORAGE_KEYS.voice, []),
   )
+  const [chatConversations, setChatConversations] = useState<ChatConversationSummaryRecord[]>([])
+  const [voiceConversations, setVoiceConversations] = useState<ChatConversationSummaryRecord[]>([])
+  const [activeChatConversationId, setActiveChatConversationId] = useState<string | null>(null)
+  const [activeVoiceConversationId, setActiveVoiceConversationId] = useState<string | null>(null)
+  const [chatHistoryLoading, setChatHistoryLoading] = useState<boolean>(false)
+  const [voiceHistoryLoading, setVoiceHistoryLoading] = useState<boolean>(false)
+
+  const activeChatConvIdRef = useRef<string | null>(null)
+  const activeVoiceConvIdRef = useRef<string | null>(null)
+  const settingsLanguageRef = useRef<SupportedLanguage>('en')
+
   const [settings, setSettings] = useState<AppSettings>(() => {
     const stored = readStorage<Partial<AppSettings>>(STORAGE_KEYS.settings, {})
     return {
@@ -176,9 +242,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  useEffect(() => {
+    settingsLanguageRef.current = settings.language
+  }, [settings.language])
+
+  useEffect(() => {
+    activeChatConvIdRef.current = activeChatConversationId
+  }, [activeChatConversationId])
+
+  useEffect(() => {
+    activeVoiceConvIdRef.current = activeVoiceConversationId
+  }, [activeVoiceConversationId])
+
   useEffect(() => writeStorage(STORAGE_KEYS.activeFarmId, activeFarmId), [activeFarmId])
-  useEffect(() => writeStorage(STORAGE_KEYS.chat, chatMessages), [chatMessages])
-  useEffect(() => writeStorage(STORAGE_KEYS.voice, voiceMessages), [voiceMessages])
+  // Preserve legacy localStorage chat/voice data untouched when authenticated with MySQL.
+  useEffect(() => {
+    if (!user && !authLoading && !getStoredToken()) {
+      writeStorage(STORAGE_KEYS.chat, chatMessages)
+    }
+  }, [authLoading, chatMessages, user])
+  useEffect(() => {
+    if (!user && !authLoading && !getStoredToken()) {
+      writeStorage(STORAGE_KEYS.voice, voiceMessages)
+    }
+  }, [authLoading, user, voiceMessages])
   useEffect(() => writeStorage(STORAGE_KEYS.settings, settings), [settings])
 
   // Apply light/dark/system theme class
@@ -198,9 +285,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [settings.theme])
 
   const loadAccountWorkspace = useCallback(async () => {
-    const [farmRows, historyRows] = await Promise.all([
+    setChatHistoryLoading(true)
+    setVoiceHistoryLoading(true)
+    const [farmRows, historyRows, convRows] = await Promise.all([
       listFarms().catch(() => [] as BackendFarmRecord[]),
       listDiagnosisHistory(40).catch(() => [] as HistorySummaryRecord[]),
+      listChatConversations(100).catch(() => [] as ChatConversationSummaryRecord[]),
     ])
     const mappedFarms = farmRows.map(mapFarm)
     setFarms(mappedFarms)
@@ -208,6 +298,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
       curr && mappedFarms.some((f) => f.id === curr) ? curr : mappedFarms[0]?.id ?? null,
     )
     setDiagnosisHistory(historyRows.map(mapHistoryItem))
+
+    const { chat, voice } = partitionConversationsByChannel(convRows)
+    setChatConversations(chat)
+    setVoiceConversations(voice)
+
+    const fallbackLang = settingsLanguageRef.current
+    const loadLatestMessages = async (
+      list: ChatConversationSummaryRecord[],
+      setConvId: (id: string | null) => void,
+      idRef: { current: string | null },
+      setMessages: (items: ChatMessageItem[]) => void,
+      setLoading: (flag: boolean) => void,
+    ) => {
+      try {
+        const latest = list[0]
+        if (!latest) {
+          idRef.current = null
+          setConvId(null)
+          setMessages([])
+          return
+        }
+        idRef.current = latest.id
+        setConvId(latest.id)
+        const detail = await getChatConversation(latest.id)
+        setMessages(
+          detail.messages.map((m) => mapConversationMessageToItem(m, detail.language ?? fallbackLang)),
+        )
+      } catch {
+        setMessages([])
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    await Promise.all([
+      loadLatestMessages(
+        chat,
+        setActiveChatConversationId,
+        activeChatConvIdRef,
+        setChatMessages,
+        setChatHistoryLoading,
+      ),
+      loadLatestMessages(
+        voice,
+        setActiveVoiceConversationId,
+        activeVoiceConvIdRef,
+        setVoiceMessages,
+        setVoiceHistoryLoading,
+      ),
+    ])
   }, [])
 
   const clearSessionState = useCallback(() => {
@@ -216,6 +356,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFarms([])
     setActiveFarmIdState(null)
     setDiagnosisHistory([])
+    setChatConversations([])
+    setVoiceConversations([])
+    activeChatConvIdRef.current = null
+    activeVoiceConvIdRef.current = null
+    setActiveChatConversationId(null)
+    setActiveVoiceConversationId(null)
+    setChatMessages([])
+    setVoiceMessages([])
+    setChatHistoryLoading(false)
+    setVoiceHistoryLoading(false)
   }, [])
 
   // Initialize auth interceptor & restore existing valid session on mount
@@ -372,12 +522,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       id: createId('msg'),
       timestamp: new Date().toISOString(),
     }
-    setChatMessages((prev) => [...prev, entry])
+    setChatMessages((prev) => mergeChatMessageWithoutDuplicate(prev, entry))
     return entry
-  }, [])
-
-  const clearChatMessages = useCallback(() => {
-    setChatMessages([])
   }, [])
 
   const addVoiceMessage = useCallback((message: Omit<ChatMessageItem, 'id' | 'timestamp'>) => {
@@ -386,13 +532,229 @@ export function AppProvider({ children }: { children: ReactNode }) {
       id: createId('vmsg'),
       timestamp: new Date().toISOString(),
     }
-    setVoiceMessages((prev) => [...prev, entry])
+    setVoiceMessages((prev) => mergeChatMessageWithoutDuplicate(prev, entry))
     return entry
   }, [])
 
-  const clearVoiceMessages = useCallback(() => {
+  const selectConversationForChannel = useCallback(
+    async (channel: ChatChannel, conversationId: string) => {
+      if (!getStoredToken()) return
+      const setLoading = channel === 'voice' ? setVoiceHistoryLoading : setChatHistoryLoading
+      const setMessages = channel === 'voice' ? setVoiceMessages : setChatMessages
+      const setConvId =
+        channel === 'voice' ? setActiveVoiceConversationId : setActiveChatConversationId
+      const idRef = channel === 'voice' ? activeVoiceConvIdRef : activeChatConvIdRef
+
+      setLoading(true)
+      try {
+        const detail = await getChatConversation(conversationId)
+        idRef.current = detail.id
+        setConvId(detail.id)
+        setMessages(
+          detail.messages.map((m) =>
+            mapConversationMessageToItem(m, detail.language ?? settingsLanguageRef.current),
+          ),
+        )
+      } finally {
+        setLoading(false)
+      }
+    },
+    [],
+  )
+
+  const selectChatConversation = useCallback(
+    (conversationId: string) => selectConversationForChannel('chat', conversationId),
+    [selectConversationForChannel],
+  )
+
+  const selectVoiceConversation = useCallback(
+    (conversationId: string) => selectConversationForChannel('voice', conversationId),
+    [selectConversationForChannel],
+  )
+
+  const startNewChatConversation = useCallback(() => {
+    activeChatConvIdRef.current = null
+    setActiveChatConversationId(null)
+    setChatMessages([])
+  }, [])
+
+  const startNewVoiceConversation = useCallback(() => {
+    activeVoiceConvIdRef.current = null
+    setActiveVoiceConversationId(null)
     setVoiceMessages([])
   }, [])
+
+  const deleteConversationForChannel = useCallback(
+    async (channel: ChatChannel, conversationId: string) => {
+      if (!getStoredToken()) return
+      await deleteChatConversation(conversationId)
+
+      const setList = channel === 'voice' ? setVoiceConversations : setChatConversations
+      const setConvId =
+        channel === 'voice' ? setActiveVoiceConversationId : setActiveChatConversationId
+      const idRef = channel === 'voice' ? activeVoiceConvIdRef : activeChatConvIdRef
+      const setMessages = channel === 'voice' ? setVoiceMessages : setChatMessages
+      const setLoading = channel === 'voice' ? setVoiceHistoryLoading : setChatHistoryLoading
+
+      let nextIdToLoad: string | null = null
+      const wasActive = idRef.current === conversationId
+      setList((prev) => {
+        const remaining = prev.filter((c) => c.id !== conversationId)
+        if (wasActive) {
+          nextIdToLoad = remaining[0]?.id ?? null
+        }
+        return remaining
+      })
+
+      if (wasActive) {
+        if (nextIdToLoad) {
+          setLoading(true)
+          try {
+            const detail = await getChatConversation(nextIdToLoad)
+            idRef.current = detail.id
+            setConvId(detail.id)
+            setMessages(
+              detail.messages.map((m) =>
+                mapConversationMessageToItem(m, detail.language ?? settingsLanguageRef.current),
+              ),
+            )
+          } catch {
+            idRef.current = null
+            setConvId(null)
+            setMessages([])
+          } finally {
+            setLoading(false)
+          }
+        } else {
+          idRef.current = null
+          setConvId(null)
+          setMessages([])
+        }
+      }
+    },
+    [],
+  )
+
+  const deleteChatConversationById = useCallback(
+    (conversationId: string) => deleteConversationForChannel('chat', conversationId),
+    [deleteConversationForChannel],
+  )
+
+  const deleteVoiceConversationById = useCallback(
+    (conversationId: string) => deleteConversationForChannel('voice', conversationId),
+    [deleteConversationForChannel],
+  )
+
+  const clearChatMessages = useCallback(() => {
+    const activeId = activeChatConvIdRef.current
+    if (getStoredToken() && activeId) {
+      void deleteChatConversationById(activeId).catch(() => {
+        activeChatConvIdRef.current = null
+        setActiveChatConversationId(null)
+        setChatMessages([])
+      })
+      return
+    }
+    setChatMessages([])
+  }, [deleteChatConversationById])
+
+  const clearVoiceMessages = useCallback(() => {
+    const activeId = activeVoiceConvIdRef.current
+    if (getStoredToken() && activeId) {
+      void deleteVoiceConversationById(activeId).catch(() => {
+        activeVoiceConvIdRef.current = null
+        setActiveVoiceConversationId(null)
+        setVoiceMessages([])
+      })
+      return
+    }
+    setVoiceMessages([])
+  }, [deleteVoiceConversationById])
+
+  const persistConversationMessage = useCallback(
+    async (channel: ChatChannel, params: PersistMessageParams): Promise<PersistMessageResult> => {
+      if (!getStoredToken()) {
+        return { conversationId: null, messageId: null, saved: false }
+      }
+
+      const idRef = channel === 'voice' ? activeVoiceConvIdRef : activeChatConvIdRef
+      const setConvId =
+        channel === 'voice' ? setActiveVoiceConversationId : setActiveChatConversationId
+      const setList = channel === 'voice' ? setVoiceConversations : setChatConversations
+      const setMessages = channel === 'voice' ? setVoiceMessages : setChatMessages
+
+      let targetConversationId = params.conversationId ?? idRef.current
+      if (!targetConversationId) {
+        const created = await createChatConversation({
+          title: buildConversationTitle(params.firstMessageTitle || params.content, channel),
+          language: params.language,
+        })
+        targetConversationId = created.id
+        idRef.current = created.id
+        setConvId(created.id)
+        const summary: ChatConversationSummaryRecord = {
+          id: created.id,
+          user_id: created.user_id,
+          title: created.title,
+          language: created.language,
+          message_count: 0,
+          created_at: created.created_at,
+          updated_at: created.updated_at,
+        }
+        setList((prev) => [summary, ...prev.filter((c) => c.id !== summary.id)])
+      }
+
+      const savedMsg = await addChatConversationMessage(targetConversationId, {
+        sender: params.role,
+        message_text: params.content,
+        language: params.language,
+        model_name: params.model ?? null,
+        rag_grounded: params.ragGrounded ?? false,
+        knowledge_base_status: params.knowledgeBaseStatus ?? null,
+        sources: params.sources ?? null,
+        evidence_notice: params.evidenceNotice ?? null,
+      })
+
+      const mappedItem: ChatMessageItem = {
+        ...mapConversationMessageToItem(savedMsg, params.language),
+        ragGrounded: savedMsg.rag_grounded ?? params.ragGrounded,
+        knowledgeBaseStatus: savedMsg.knowledge_base_status ?? params.knowledgeBaseStatus,
+        sources:
+          savedMsg.sources && savedMsg.sources.length > 0 ? savedMsg.sources : params.sources,
+        evidenceNotice: savedMsg.evidence_notice ?? params.evidenceNotice,
+      }
+
+      setMessages((prev) => {
+        if (params.tempId) {
+          const idx = prev.findIndex((item) => item.id === params.tempId)
+          if (idx >= 0) {
+            const next = [...prev]
+            next[idx] = { ...next[idx], ...mappedItem }
+            return next
+          }
+        }
+        return mergeChatMessageWithoutDuplicate(prev, mappedItem)
+      })
+
+      setList((prev) => {
+        const match = prev.find((c) => c.id === targetConversationId)
+        if (!match) return prev
+        const updatedSummary: ChatConversationSummaryRecord = {
+          ...match,
+          message_count: match.message_count + 1,
+          updated_at: savedMsg.created_at,
+        }
+        return [updatedSummary, ...prev.filter((c) => c.id !== targetConversationId)]
+      })
+
+      return {
+        conversationId: targetConversationId,
+        messageId: savedMsg.id,
+        saved: true,
+      }
+    },
+    [],
+  )
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -442,11 +804,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
         deleteDiagnosisRecord,
         refreshWorkspaceData,
         chatMessages,
+        chatConversations,
+        activeChatConversationId,
+        chatHistoryLoading,
         addChatMessage,
         clearChatMessages,
+        selectChatConversation,
+        startNewChatConversation,
+        deleteChatConversationById,
         voiceMessages,
+        voiceConversations,
+        activeVoiceConversationId,
+        voiceHistoryLoading,
         addVoiceMessage,
         clearVoiceMessages,
+        selectVoiceConversation,
+        startNewVoiceConversation,
+        deleteVoiceConversationById,
+        persistConversationMessage,
         settings,
         updateSettings,
         updateNotificationPrefs,

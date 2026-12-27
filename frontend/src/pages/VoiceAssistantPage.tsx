@@ -4,12 +4,15 @@ import {
   AlertTriangle,
   ArrowRight,
   Globe2,
+  History,
+  Loader2,
   Lock,
   MessageSquareText,
   Mic,
   MicOff,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   ScanSearch,
   Send,
@@ -32,6 +35,7 @@ import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis'
 import { ApiClientError, sendChatMessage } from '../services'
 import type { SupportedLanguage } from '../types/api'
 import type { VoicePhase } from '../types/voice'
+import { formatConversationDisplayTitle } from '../utils/chatHistory'
 import { VOICE_LANGUAGE_CONFIG } from '../utils/voiceConfig'
 
 function replyMentionsPhoto(text: string): boolean {
@@ -40,11 +44,18 @@ function replyMentionsPhoto(text: string): boolean {
 
 export function VoiceAssistantPage() {
   const {
+    isAuthenticated,
     settings,
     updateSettings,
     voiceMessages,
+    voiceConversations,
+    activeVoiceConversationId,
+    voiceHistoryLoading,
     addVoiceMessage,
     clearVoiceMessages,
+    selectVoiceConversation,
+    startNewVoiceConversation,
+    persistConversationMessage,
   } = useApp()
   const { showToast } = useToast()
 
@@ -90,11 +101,31 @@ export function VoiceAssistantPage() {
       setActiveTranscript(cleaned)
       tts.stop()
 
-      addVoiceMessage({
+      const userEntry = addVoiceMessage({
         role: 'user',
         content: cleaned,
         language,
       })
+
+      let targetConversationId: string | null = activeVoiceConversationId
+      const userSavePromise = isAuthenticated
+        ? persistConversationMessage('voice', {
+            conversationId: targetConversationId,
+            firstMessageTitle: cleaned,
+            tempId: userEntry.id,
+            role: 'user',
+            content: cleaned,
+            language,
+          })
+            .then((res) => {
+              targetConversationId = res.conversationId
+              return res
+            })
+            .catch(() => {
+              showToast('Could not save voice message to history.', 'info')
+              return { conversationId: null, messageId: null, saved: false }
+            })
+        : Promise.resolve({ conversationId: null, messageId: null, saved: false })
 
       setIsSending(true)
       try {
@@ -104,7 +135,7 @@ export function VoiceAssistantPage() {
           use_rag: useRag,
         })
 
-        addVoiceMessage({
+        const assistantEntry = addVoiceMessage({
           role: 'assistant',
           content: response.reply,
           language,
@@ -114,6 +145,27 @@ export function VoiceAssistantPage() {
           sources: response.sources,
           evidenceNotice: response.evidence_notice,
         })
+
+        if (isAuthenticated) {
+          const savedUser = await userSavePromise
+          const convIdForReply = savedUser.conversationId ?? targetConversationId
+          if (convIdForReply) {
+            await persistConversationMessage('voice', {
+              conversationId: convIdForReply,
+              tempId: assistantEntry.id,
+              role: 'assistant',
+              content: response.reply,
+              language,
+              model: response.model,
+              ragGrounded: response.rag_grounded,
+              knowledgeBaseStatus: response.knowledge_base_status,
+              sources: response.sources,
+              evidenceNotice: response.evidence_notice,
+            }).catch(() => {
+              showToast('Reply shown, but failed to save to voice history.', 'info')
+            })
+          }
+        }
 
         if (autoSpeak && !muted) {
           const started = tts.speak(response.reply, language)
@@ -140,7 +192,19 @@ export function VoiceAssistantPage() {
         inFlightRef.current = false
       }
     },
-    [addVoiceMessage, autoSpeak, language, muted, showToast, topK, tts, useRag],
+    [
+      activeVoiceConversationId,
+      addVoiceMessage,
+      autoSpeak,
+      isAuthenticated,
+      language,
+      muted,
+      persistConversationMessage,
+      showToast,
+      topK,
+      tts,
+      useRag,
+    ],
   )
 
   const stt = useSpeechRecognition({
@@ -633,21 +697,74 @@ export function VoiceAssistantPage() {
       )}
 
       {/* Full Voice Conversation History */}
-      {voiceMessages.length > 0 && (
+      {(voiceMessages.length > 0 || voiceConversations.length > 0 || voiceHistoryLoading) && (
         <Card className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-base font-bold text-charcoal-900 dark:text-white">
               Conversation History ({voiceMessages.length})
             </h3>
-            <span className="text-xs text-charcoal-400">Text only · No audio stored</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isAuthenticated && voiceConversations.length > 0 && (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5 text-forest-700 dark:text-mint-300" />
+                    <select
+                      aria-label="Saved voice conversations"
+                      value={activeVoiceConversationId ?? ''}
+                      disabled={voiceHistoryLoading || isSending}
+                      onChange={(e) => {
+                        const nextId = e.target.value
+                        if (!nextId) {
+                          startNewVoiceConversation()
+                          return
+                        }
+                        void selectVoiceConversation(nextId).catch(() => {
+                          showToast('Unable to load selected voice conversation.', 'error')
+                        })
+                      }}
+                      className="max-w-[200px] truncate rounded-lg border border-[#CBD8CD] bg-canvas px-2 py-1 text-xs text-charcoal-800 focus:border-forest-700 focus:outline-none dark:border-emerald-900 dark:bg-[#0e1712] dark:text-emerald-100"
+                    >
+                      {!activeVoiceConversationId && <option value="">New voice session</option>}
+                      {voiceConversations.map((conv) => (
+                        <option key={conv.id} value={conv.id}>
+                          {formatConversationDisplayTitle(conv.title, 'voice')} ({conv.message_count})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Plus className="h-3 w-3" />}
+                    disabled={isSending}
+                    onClick={() => {
+                      stt.abortListening()
+                      tts.stop()
+                      setActiveTranscript('')
+                      startNewVoiceConversation()
+                    }}
+                  >
+                    New
+                  </Button>
+                </>
+              )}
+              <span className="text-xs text-charcoal-400">Text only · No audio stored</span>
+            </div>
           </div>
 
-          <div className="max-h-[420px] space-y-5 overflow-y-auto pr-1">
-            {voiceMessages.map((msg) => (
-              <ChatBubble key={msg.id} message={msg} />
-            ))}
-            <div ref={historyEndRef} />
-          </div>
+          {voiceHistoryLoading ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-sm text-charcoal-500 dark:text-emerald-200/70">
+              <Loader2 className="h-4 w-4 animate-spin text-forest-700 dark:text-mint-300" />
+              <span>Loading voice history…</span>
+            </div>
+          ) : (
+            <div className="max-h-[420px] space-y-5 overflow-y-auto pr-1">
+              {voiceMessages.map((msg) => (
+                <ChatBubble key={msg.id} message={msg} />
+              ))}
+              <div ref={historyEndRef} />
+            </div>
+          )}
         </Card>
       )}
 

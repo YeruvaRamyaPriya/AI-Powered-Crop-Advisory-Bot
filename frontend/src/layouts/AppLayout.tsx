@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   Mic,
   Moon,
+  PackageCheck,
   ScanSearch,
   Settings,
   Sun,
@@ -37,6 +38,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/chat', label: t.nav.chat, icon: MessageSquareText },
     { to: '/voice', label: t.nav.voice, icon: Mic },
     { to: '/knowledge', label: t.nav.knowledge, icon: BookOpen },
+    { to: '/products', label: t.nav.products, icon: PackageCheck },
     { to: '/farms', label: t.nav.farms, icon: MapPin },
     { to: '/settings', label: t.nav.settings, icon: Settings },
   ]

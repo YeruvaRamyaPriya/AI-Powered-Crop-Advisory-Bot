@@ -1,7 +1,9 @@
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
 
+from app.db.mysql import MySQLDatabaseError, get_db
 from app.schemas.auth_schema import (
     AuthTokenResponse,
     ChangePasswordRequest,
@@ -32,8 +34,22 @@ def _auth_http_error(exc: AuthError) -> HTTPException:
     )
 
 
+def _get_auth_db() -> Iterator[Session]:
+    try:
+        yield from get_db()
+    except MySQLDatabaseError as exc:
+        raise _auth_http_error(
+            AuthError(
+                "database_unavailable",
+                "Authentication database is temporarily unavailable.",
+                status_code=exc.status_code,
+            )
+        ) from None
+
+
 def get_current_user_with_payload(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_required),
+    db: Session = Depends(_get_auth_db),
 ) -> tuple[UserProfileResponse, dict[str, Any]]:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
@@ -45,7 +61,7 @@ def get_current_user_with_payload(
             },
         )
     try:
-        return auth_service.get_user_from_token(credentials.credentials)
+        return auth_service.get_user_from_token(credentials.credentials, db=db)
     except AuthError as exc:
         raise _auth_http_error(exc) from exc
 
@@ -71,17 +87,23 @@ def get_optional_user(request: Request) -> Optional[UserProfileResponse]:
 
 
 @router.post("/signup", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
-async def signup(request: SignUpRequest) -> AuthTokenResponse:
+async def signup(
+    request: SignUpRequest,
+    db: Session = Depends(_get_auth_db),
+) -> AuthTokenResponse:
     try:
-        return auth_service.signup(request)
+        return auth_service.signup(request, db=db)
     except AuthError as exc:
         raise _auth_http_error(exc) from exc
 
 
 @router.post("/login", response_model=AuthTokenResponse)
-async def login(request: LoginRequest) -> AuthTokenResponse:
+async def login(
+    request: LoginRequest,
+    db: Session = Depends(_get_auth_db),
+) -> AuthTokenResponse:
     try:
-        return auth_service.login(request)
+        return auth_service.login(request, db=db)
     except AuthError as exc:
         raise _auth_http_error(exc) from exc
 
@@ -104,9 +126,10 @@ async def get_me(current_user: UserProfileResponse = Depends(get_current_user)) 
 async def update_me(
     request: UpdateProfileRequest,
     current_user: UserProfileResponse = Depends(get_current_user),
+    db: Session = Depends(_get_auth_db),
 ) -> UserProfileResponse:
     try:
-        return auth_service.update_profile(current_user.id, request)
+        return auth_service.update_profile(current_user.id, request, db=db)
     except AuthError as exc:
         raise _auth_http_error(exc) from exc
 
@@ -115,23 +138,30 @@ async def update_me(
 async def change_password(
     request: ChangePasswordRequest,
     current_user: UserProfileResponse = Depends(get_current_user),
+    db: Session = Depends(_get_auth_db),
 ) -> dict[str, Any]:
     try:
-        auth_service.change_password(current_user.id, request)
+        auth_service.change_password(current_user.id, request, db=db)
         return {"success": True, "message": "Password updated successfully."}
     except AuthError as exc:
         raise _auth_http_error(exc) from exc
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
-async def forgot_password(request: ForgotPasswordRequest) -> ForgotPasswordResponse:
-    return auth_service.request_password_reset(request.email)
+async def forgot_password(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(_get_auth_db),
+) -> ForgotPasswordResponse:
+    return auth_service.request_password_reset(request.email, db=db)
 
 
 @router.post("/reset-password")
-async def reset_password(request: ResetPasswordConfirmRequest) -> dict[str, Any]:
+async def reset_password(
+    request: ResetPasswordConfirmRequest,
+    db: Session = Depends(_get_auth_db),
+) -> dict[str, Any]:
     try:
-        auth_service.confirm_password_reset(request)
+        auth_service.confirm_password_reset(request, db=db)
         return {"success": True, "message": "Password has been reset. Please sign in."}
     except AuthError as exc:
         raise _auth_http_error(exc) from exc

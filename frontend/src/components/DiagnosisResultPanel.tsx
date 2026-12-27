@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertOctagon,
@@ -12,6 +12,7 @@ import {
   Loader2,
   MessageSquarePlus,
   Microscope,
+  PackageCheck,
   Pause,
   Play,
   RefreshCw,
@@ -35,7 +36,16 @@ import {
   YAxis,
 } from 'recharts'
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis'
-import { ApiClientError, sendChatMessage } from '../services'
+import {
+  ApiClientError,
+  createRecommendation,
+  deleteRecommendation,
+  listMatchingVerifiedProducts,
+  listRecommendations,
+  sendChatMessage,
+  type ProductRecommendationRecord,
+  type ProductRecord,
+} from '../services'
 import type {
   ChatMessageResponse,
   DiseaseDetectResponse,
@@ -283,11 +293,13 @@ export function DiseaseResultPanel({
   result,
   previewUrl,
   language = 'en',
+  diagnosisId,
   onRetryDetection,
 }: {
   result: DiseaseDetectResponse
   previewUrl?: string | null
   language?: SupportedLanguage
+  diagnosisId?: string
   onRetryDetection?: () => void
 }) {
   const effectiveLang: SupportedLanguage =
@@ -301,6 +313,75 @@ export function DiseaseResultPanel({
   const [followUpHistory, setFollowUpHistory] = useState<
     Array<{ question: string; response: ChatMessageResponse }>
   >([])
+  const [matchingProducts, setMatchingProducts] = useState<ProductRecord[]>([])
+  const [savedRecs, setSavedRecs] = useState<ProductRecommendationRecord[]>([])
+  const [productsLoading, setProductsLoading] = useState(false)
+  const [recActionError, setRecActionError] = useState<string | null>(null)
+
+  const cropForMatching = result.identified_crop || ''
+  const diseaseForMatching = result.predicted_disease?.disease_name || ''
+  const isHealthyResult = result.status === 'healthy_detected' || Boolean(result.predicted_disease?.is_healthy)
+
+  useEffect(() => {
+    let active = true
+    if (!cropForMatching || isHealthyResult) {
+      setMatchingProducts([])
+      setSavedRecs([])
+      return
+    }
+    setProductsLoading(true)
+    setRecActionError(null)
+    Promise.all([
+      listMatchingVerifiedProducts({
+        crop: cropForMatching,
+        disease: diseaseForMatching || undefined,
+        limit: 6,
+      }).catch(() => [] as ProductRecord[]),
+      diagnosisId
+        ? listRecommendations({ diagnosis_id: diagnosisId, limit: 20 }).catch(
+            () => [] as ProductRecommendationRecord[],
+          )
+        : Promise.resolve([] as ProductRecommendationRecord[]),
+    ])
+      .then(([prods, recs]) => {
+        if (!active) return
+        setMatchingProducts(prods)
+        setSavedRecs(recs)
+      })
+      .finally(() => {
+        if (active) setProductsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [cropForMatching, diagnosisId, diseaseForMatching, isHealthyResult])
+
+  const handleSaveRec = async (product: ProductRecord) => {
+    if (!diagnosisId) return
+    setRecActionError(null)
+    try {
+      const created = await createRecommendation({
+        diagnosis_id: diagnosisId,
+        product_id: product.id,
+        recommendation_reason: `Verified catalog match for ${cropForMatching}${diseaseForMatching ? ` (${diseaseForMatching})` : ''}.`,
+      })
+      setSavedRecs((prev) => [created, ...prev.filter((r) => r.id !== created.id)])
+    } catch (err) {
+      const apiErr = err instanceof ApiClientError ? err : null
+      setRecActionError(apiErr?.message || 'Unable to save product recommendation.')
+    }
+  }
+
+  const handleRemoveRec = async (recId: string) => {
+    setRecActionError(null)
+    try {
+      await deleteRecommendation(recId)
+      setSavedRecs((prev) => prev.filter((r) => r.id !== recId))
+    } catch (err) {
+      const apiErr = err instanceof ApiClientError ? err : null
+      setRecActionError(apiErr?.message || 'Unable to remove product recommendation.')
+    }
+  }
 
   const isZeroShotAdvisory =
     result.screening_mode === 'zero_shot_bioclip_rag' ||
@@ -936,6 +1017,117 @@ export function DiseaseResultPanel({
         )}
       </div>
 
+      {/* Verified Product Recommendations (never invents efficacy/dosage/safety) */}
+      {!isHealthyResult && cropForMatching && (
+        <div className="space-y-3 rounded-2xl border border-[#DCE7DD] bg-canvas p-4 dark:border-emerald-950 dark:bg-[#0e1913]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-forest-700 dark:text-mint-300" />
+              <h3 className="text-sm font-bold text-charcoal-900 dark:text-white">
+                Verified Matching Products
+              </h3>
+            </div>
+            <Link
+              to="/products"
+              className="text-xs font-semibold text-forest-800 hover:underline dark:text-mint-300"
+            >
+              Browse Catalog
+            </Link>
+          </div>
+
+          {(isUncertain || isExperimental || isUnsupported || result.is_out_of_distribution) && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-100">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+              <span>
+                Expert consultation required: confirm the diagnosis with your local KVK or
+                agricultural officer before applying any product.
+              </span>
+            </div>
+          )}
+
+          {recActionError && (
+            <p className="text-xs text-red-600 dark:text-red-400">{recActionError}</p>
+          )}
+
+          {productsLoading ? (
+            <p className="text-xs text-charcoal-500">Checking verified product catalog…</p>
+          ) : matchingProducts.length === 0 ? (
+            <p className="text-xs text-charcoal-600 dark:text-emerald-200/75">
+              No verified products match {cropForMatching}
+              {diseaseForMatching ? ` / ${diseaseForMatching}` : ''} in the catalog yet. Follow
+              non-chemical IPM measures and consult your local KVK officer.
+            </p>
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {matchingProducts.map((product) => {
+                const existingRec = savedRecs.find((r) => r.product_id === product.id)
+                return (
+                  <div
+                    key={product.id}
+                    className="space-y-2 rounded-xl border border-[#DCE7DD] bg-white p-3 text-xs dark:border-emerald-950 dark:bg-[#111c16]"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <MiniProductThumb
+                        imageUrl={product.image_url}
+                        productName={product.product_name}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-charcoal-900 dark:text-white">
+                              {product.product_name}
+                            </p>
+                            {(product.brand || product.manufacturer) && (
+                              <p className="text-[11px] text-charcoal-500">
+                                {[product.brand, product.manufacturer].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                          <Badge variant="green" className="shrink-0 text-[10px]">
+                            Verified
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                    {product.active_ingredient && (
+                      <p className="text-charcoal-600 dark:text-emerald-200/80">
+                        Active ingredient: {product.active_ingredient}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-amber-800 dark:text-amber-200">
+                      Safety:{' '}
+                      {product.safety_precautions ||
+                        'Follow the printed product label and consult your local KVK officer.'}
+                    </p>
+                    {diagnosisId && (
+                      <div className="pt-1">
+                        {existingRec ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleRemoveRec(existingRec.id)}
+                          >
+                            Remove Saved
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void handleSaveRec(product)}
+                          >
+                            Save to Diagnosis
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* OOD / Calibration telemetry strip */}
       {(result.ood_similarity !== undefined && result.ood_similarity !== null) ||
       (result.logit_energy !== undefined && result.logit_energy !== null) ||
@@ -985,6 +1177,43 @@ export function DiseaseResultPanel({
         </p>
       )}
     </Card>
+  )
+}
+
+function MiniProductThumb({
+  imageUrl,
+  productName,
+}: {
+  imageUrl?: string | null
+  productName: string
+}) {
+  const [failed, setFailed] = useState(false)
+  let safeUrl: string | null = null
+  if (!failed && imageUrl) {
+    try {
+      const parsed = new URL(imageUrl.trim())
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        safeUrl = parsed.toString()
+      }
+    } catch {
+      safeUrl = null
+    }
+  }
+  return (
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#DCE7DD] bg-white p-1 dark:border-emerald-900 dark:bg-[#0f1a14]">
+      {safeUrl ? (
+        <img
+          src={safeUrl}
+          alt={productName}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      ) : (
+        <PackageCheck className="h-4 w-4 text-leaf-500/70 dark:text-mint-300/60" />
+      )}
+    </div>
   )
 }
 

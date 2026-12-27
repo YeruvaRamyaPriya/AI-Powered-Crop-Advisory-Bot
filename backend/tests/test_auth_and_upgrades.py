@@ -1,15 +1,23 @@
 import asyncio
+import base64
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import io
 import json
 import sqlite3
 from pathlib import Path
+import uuid
 
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 import pytest
+from sqlalchemy import text
 
 from app.main import app
 from app.db.database import init_db
+from app.db.models import UserRecord
+from app.db.mysql import MySQLDatabaseError, SessionLocal, get_engine, reset_mysql_engine
 from app.ai_models.disease_classifier import DiseaseClassificationOutput
 from app.ai_models.plant_classifier import ClassificationOutput
 from app.routes import disease_routes, plant_routes
@@ -40,8 +48,49 @@ def isolated_db(tmp_path, monkeypatch):
     return db_path
 
 
-def test_auth_signup_login_logout_and_user_isolation(isolated_db):
+@pytest.fixture
+def mysql_auth_cleanup(isolated_db):
+    """
+    Ensure live MySQL `krishimitra` connection is ready and remove only rows created
+    for tracked test emails during each test.
+    """
+    reset_mysql_engine()
+    try:
+        engine = get_engine()
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+            if engine.dialect.name != "mysql":
+                pytest.skip("Requires MySQL DATABASE_URL.")
+    except MySQLDatabaseError:
+        pytest.skip("MySQL database not configured in environment.")
+
+    tracked_emails: list[str] = []
+
+    def track(email: str) -> str:
+        tracked_emails.append(email.strip().lower())
+        return email
+
+    yield isolated_db, track
+
+    if tracked_emails:
+        session = SessionLocal()
+        try:
+            session.query(UserRecord).filter(UserRecord.email.in_(tracked_emails)).delete(
+                synchronize_session=False
+            )
+            session.commit()
+        finally:
+            session.close()
+
+
+def test_auth_signup_login_logout_and_user_isolation(mysql_auth_cleanup):
+    isolated_db, track_email = mysql_auth_cleanup
     client = TestClient(app)
+
+    tag = uuid.uuid4().hex[:8]
+    email_a = track_email(f"ramesh.{tag}@example.com")
+    email_b = track_email(f"sita.{tag}@example.com")
+    phone_a = f"+91 98{int(tag, 16) % 100000000:08d}"
 
     # Unauthenticated access to protected endpoints must fail cleanly with 401
     assert client.get("/api/auth/me").status_code == 401
@@ -53,31 +102,47 @@ def test_auth_signup_login_logout_and_user_isolation(isolated_db):
         "/api/auth/signup",
         json={
             "full_name": "Ramesh Farmer",
-            "email": "ramesh@example.com",
+            "email": email_a,
             "password": "StrongPassword123",
-            "phone_number": "+91 9876543210",
+            "phone_number": phone_a,
             "preferred_language": "te",
             "farm_location": "Guntur, Andhra Pradesh",
         },
     )
-    assert res_a.status_code == 201
+    assert res_a.status_code == 201, res_a.text
     data_a = res_a.json()
     token_a = data_a["access_token"]
+    assert data_a["user"]["id"].isdigit()
     assert data_a["user"]["preferred_language"] == "te"
     assert data_a["user"]["district"] == "Guntur"
+    assert "password_hash" not in json.dumps(data_a)
 
-    # Password in SQLite must never be stored in plaintext
+    # Password in MySQL must never be stored in plaintext; SQLite shadow stores marker only
+    session = SessionLocal()
+    try:
+        mysql_user_a = session.query(UserRecord).filter(UserRecord.email == email_a).first()
+        assert mysql_user_a is not None
+        assert str(mysql_user_a.user_id) == data_a["user"]["id"]
+        assert mysql_user_a.password_hash.startswith("scrypt$")
+        assert "StrongPassword123" not in mysql_user_a.password_hash
+        assert mysql_user_a.preferred_language == "Telugu"
+        assert mysql_user_a.phone == phone_a
+        assert bool(mysql_user_a.is_active) is True
+    finally:
+        session.close()
+
     conn = sqlite3.connect(str(isolated_db))
     row = conn.execute(
-        "SELECT password_hash FROM users WHERE email = ?", ("ramesh@example.com",)
+        "SELECT id, password_hash FROM users WHERE id = ?", (data_a["user"]["id"],)
     ).fetchone()
     conn.close()
     assert row is not None
-    assert row[0].startswith("scrypt$")
-    assert "StrongPassword123" not in row[0]
+    assert row[1] == "!mysql-managed!"
 
     headers_a = {"Authorization": f"Bearer {token_a}"}
-    assert client.get("/api/auth/me", headers=headers_a).status_code == 200
+    me_a = client.get("/api/auth/me", headers=headers_a)
+    assert me_a.status_code == 200
+    assert me_a.json()["id"] == data_a["user"]["id"]
 
     # Auto-seeded farm from registration should exist for User A
     farms_a = client.get("/api/farms", headers=headers_a).json()["farms"]
@@ -85,8 +150,6 @@ def test_auth_signup_login_logout_and_user_isolation(isolated_db):
     farm_id_a = farms_a[0]["id"]
 
     # Save a diagnosis history item with image bytes for User A
-    import base64
-
     img_b64 = base64.b64encode(_make_leaf_jpeg_bytes()).decode("ascii")
     hist_res = client.post(
         "/api/history",
@@ -129,12 +192,12 @@ def test_auth_signup_login_logout_and_user_isolation(isolated_db):
     assert img_resp_a.status_code == 200
     assert img_resp_a.headers["content-type"].startswith("image/jpeg")
 
-    # Sign up User B and verify strict isolation
+    # Sign up User B without phone number and verify strict isolation
     res_b = client.post(
         "/api/auth/signup",
         json={
             "full_name": "Sita Farmer",
-            "email": "sita@example.com",
+            "email": email_b,
             "password": "AnotherStrongPassword99",
             "preferred_language": "hi",
         },
@@ -154,13 +217,13 @@ def test_auth_signup_login_logout_and_user_isolation(isolated_db):
     # Re-login User A with wrong password must fail, right password must preserve preferences & history
     bad_login = client.post(
         "/api/auth/login",
-        json={"email": "ramesh@example.com", "password": "WrongPassword!"},
+        json={"email": email_a, "password": "WrongPassword!"},
     )
     assert bad_login.status_code == 401
 
     ok_login = client.post(
         "/api/auth/login",
-        json={"email": "ramesh@example.com", "password": "StrongPassword123"},
+        json={"email": email_a, "password": "StrongPassword123"},
     )
     assert ok_login.status_code == 200
     new_headers_a = {"Authorization": f"Bearer {ok_login.json()['access_token']}"}
@@ -168,6 +231,275 @@ def test_auth_signup_login_logout_and_user_isolation(isolated_db):
     persisted_hist = client.get("/api/history", headers=new_headers_a).json()["items"]
     assert len(persisted_hist) == 1
     assert persisted_hist[0]["id"] == hist_id_a
+
+
+def test_mysql_auth_duplicates_null_phones_profile_updates_inactive_jwt_and_reset(mysql_auth_cleanup):
+    isolated_db, track_email = mysql_auth_cleanup
+    client = TestClient(app)
+
+    tag = uuid.uuid4().hex[:8]
+    email_1 = track_email(f"kisan1.{tag}@example.com")
+    email_2 = track_email(f"kisan2.{tag}@example.com")
+    email_3 = track_email(f"kisan3.{tag}@example.com")
+    phone_1 = f"+91 97{int(tag, 16) % 100000000:08d}"
+    phone_2 = f"+91 96{int(tag, 16) % 100000000:08d}"
+
+    # 1. Duplicate empty phones must be stored as SQL NULL and never conflict
+    r1 = client.post(
+        "/api/auth/signup",
+        json={
+            "full_name": "Kisan One",
+            "email": email_1,
+            "password": "Password123!",
+            "phone_number": "",
+            "preferred_language": "en",
+        },
+    )
+    assert r1.status_code == 201, r1.text
+    uid_1 = r1.json()["user"]["id"]
+    token_1 = r1.json()["access_token"]
+
+    r2 = client.post(
+        "/api/auth/signup",
+        json={
+            "full_name": "Kisan Two",
+            "email": email_2,
+            "password": "Password123!",
+            "phone_number": "   ",
+            "preferred_language": "hi",
+        },
+    )
+    assert r2.status_code == 201, r2.text
+    uid_2 = r2.json()["user"]["id"]
+    token_2 = r2.json()["access_token"]
+
+    session = SessionLocal()
+    try:
+        u1 = session.query(UserRecord).filter(UserRecord.user_id == int(uid_1)).first()
+        u2 = session.query(UserRecord).filter(UserRecord.user_id == int(uid_2)).first()
+        assert u1 is not None and u1.phone is None and u1.preferred_language == "English"
+        assert u2 is not None and u2.phone is None and u2.preferred_language == "Hindi"
+    finally:
+        session.close()
+
+    # 2. Duplicate email rejected cleanly with 409
+    dup_email = client.post(
+        "/api/auth/signup",
+        json={
+            "full_name": "Duplicate Email",
+            "email": email_1.upper(),
+            "password": "Password123!",
+            "phone_number": phone_2,
+        },
+    )
+    assert dup_email.status_code == 409
+    assert dup_email.json()["detail"]["error"] == "email_already_registered"
+
+    # 3. Assign phone_1 to user 1 via PATCH /api/auth/me, verify language & location updates
+    upd_1 = client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token_1}"},
+        json={
+            "full_name": "Kisan One Updated",
+            "phone_number": phone_1,
+            "preferred_language": "te",
+            "farm_location": "Warangal, Telangana",
+        },
+    )
+    assert upd_1.status_code == 200, upd_1.text
+    upd_body = upd_1.json()
+    assert upd_body["full_name"] == "Kisan One Updated"
+    assert upd_body["phone_number"] == phone_1
+    assert upd_body["preferred_language"] == "te"
+    assert upd_body["district"] == "Warangal"
+    assert upd_body["state"] == "Telangana"
+    assert "password_hash" not in upd_1.text
+
+    # 4. Duplicate phone rejected cleanly on signup and PATCH /api/auth/me
+    dup_phone_signup = client.post(
+        "/api/auth/signup",
+        json={
+            "full_name": "Dup Phone",
+            "email": email_3,
+            "password": "Password123!",
+            "phone_number": phone_1,
+        },
+    )
+    assert dup_phone_signup.status_code == 409
+    assert dup_phone_signup.json()["detail"]["error"] == "phone_already_registered"
+
+    dup_phone_patch = client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token_2}"},
+        json={"phone_number": phone_1},
+    )
+    assert dup_phone_patch.status_code == 409
+    assert dup_phone_patch.json()["detail"]["error"] == "phone_already_registered"
+
+    # Clearing phone back to empty resets MySQL column to SQL NULL
+    clear_phone = client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token_1}"},
+        json={"phone_number": ""},
+    )
+    assert clear_phone.status_code == 200
+    assert clear_phone.json()["phone_number"] == ""
+    session = SessionLocal()
+    try:
+        u1 = session.query(UserRecord).filter(UserRecord.user_id == int(uid_1)).first()
+        assert u1 is not None and u1.phone is None
+        assert u1.preferred_language == "Telugu"
+    finally:
+        session.close()
+
+    # 5. JWT structure & tampered / expired token rejection
+    header_b64, payload_b64, sig_b64 = token_1.split(".")
+    decoded_header = json.loads(base64.urlsafe_b64decode(header_b64 + "=="))
+    decoded_payload = json.loads(base64.urlsafe_b64decode(payload_b64 + "=="))
+    assert decoded_header == {"alg": "HS256", "typ": "JWT"}
+    assert decoded_payload["sub"] == uid_1
+    assert decoded_payload["email"] == email_1
+
+    tampered = f"{header_b64}.{payload_b64}.invalidSig123"
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {tampered}"}).status_code == 401
+
+    # Expired token test
+    expired_payload = dict(decoded_payload)
+    expired_payload["exp"] = int((datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp())
+    exp_b64 = (
+        base64.urlsafe_b64encode(json.dumps(expired_payload, separators=(",", ":")).encode("utf-8"))
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    exp_sig = (
+        base64.urlsafe_b64encode(
+            hmac.new(
+                b"test-only-signing-key-at-least-32-chars",
+                f"{header_b64}.{exp_b64}".encode("ascii"),
+                hashlib.sha256,
+            ).digest()
+        )
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    assert (
+        client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {header_b64}.{exp_b64}.{exp_sig}"},
+        ).status_code
+        == 401
+    )
+
+    # 6. Inactive user rejection on login and token verification
+    session = SessionLocal()
+    try:
+        u2 = session.query(UserRecord).filter(UserRecord.user_id == int(uid_2)).first()
+        assert u2 is not None
+        u2.is_active = False
+        session.commit()
+    finally:
+        session.close()
+
+    inactive_me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token_2}"})
+    assert inactive_me.status_code == 401
+    assert inactive_me.json()["detail"]["error"] == "account_inactive"
+
+    inactive_login = client.post(
+        "/api/auth/login",
+        json={"email": email_2, "password": "Password123!"},
+    )
+    assert inactive_login.status_code == 403
+    assert inactive_login.json()["detail"]["error"] == "account_inactive"
+
+    # 7. Password reset & change-password operate against MySQL password_hash + SQLite token table
+    forgot = client.post("/api/auth/forgot-password", json={"email": email_1})
+    assert forgot.status_code == 200
+    assert forgot.json()["success"] is True
+
+    # Insert a known reset token hash directly into SQLite password_reset_tokens for confirm test
+    reset_secret = "reset-secret-token-value-12345"
+    reset_hash = hashlib.sha256(reset_secret.encode("utf-8")).hexdigest()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    exp_iso = (datetime.now(timezone.utc) + timedelta(minutes=20)).isoformat()
+    conn = sqlite3.connect(str(isolated_db))
+    conn.execute(
+        """
+        INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, used, created_at)
+        VALUES (?, ?, ?, ?, 0, ?)
+        """,
+        (f"rst_{tag}", uid_1, reset_hash, exp_iso, now_iso),
+    )
+    conn.commit()
+    conn.close()
+
+    reset_confirm = client.post(
+        "/api/auth/reset-password",
+        json={
+            "email": email_1,
+            "reset_token": reset_secret,
+            "new_password": "ResetPassword999!",
+        },
+    )
+    assert reset_confirm.status_code == 200, reset_confirm.text
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": email_1, "password": "ResetPassword999!"},
+        ).status_code
+        == 200
+    )
+
+    chg = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {token_1}"},
+        json={"current_password": "ResetPassword999!", "new_password": "FinalPassword777!"},
+    )
+    assert chg.status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": email_1, "password": "FinalPassword777!"},
+        ).status_code
+        == 200
+    )
+
+    # 8. Legacy SQLite email collision compatibility: pre-existing legacy SQLite user with same email
+    #    must remain untouched while MySQL user can still save farms & diagnosis history.
+    email_legacy = track_email(f"legacy.{tag}@example.com")
+    conn = sqlite3.connect(str(isolated_db))
+    conn.execute(
+        """
+        INSERT INTO users (
+            id, full_name, email, password_hash, phone_number,
+            preferred_language, farm_location, state, district,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, '', 'en', 'Old Farm', 'AP', 'Guntur', ?, ?)
+        """,
+        ("usr_legacy_001", "Legacy User", email_legacy, "scrypt$legacy", now_iso, now_iso),
+    )
+    conn.commit()
+    conn.close()
+
+    res_leg = client.post(
+        "/api/auth/signup",
+        json={
+            "full_name": "MySQL User Same Email",
+            "email": email_legacy,
+            "password": "Password123!",
+            "farm_location": "Vijayawada, Andhra Pradesh",
+        },
+    )
+    assert res_leg.status_code == 201, res_leg.text
+    headers_leg = {"Authorization": f"Bearer {res_leg.json()['access_token']}"}
+    assert len(client.get("/api/farms", headers=headers_leg).json()["farms"]) == 1
+
+    # Confirm legacy SQLite user row was preserved untouched
+    conn = sqlite3.connect(str(isolated_db))
+    legacy_row = conn.execute(
+        "SELECT full_name FROM users WHERE id = ?", ("usr_legacy_001",)
+    ).fetchone()
+    conn.close()
+    assert legacy_row is not None and legacy_row[0] == "Legacy User"
 
 
 def test_image_quality_multi_photo_and_farmer_confirmed_disease_flow(monkeypatch):

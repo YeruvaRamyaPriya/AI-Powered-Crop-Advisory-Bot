@@ -9,6 +9,7 @@ import { DiagnosePage } from './pages/DiagnosePage'
 import { FarmProfilePage } from './pages/FarmProfilePage'
 import { KnowledgePage } from './pages/KnowledgePage'
 import { LandingPage } from './pages/LandingPage'
+import { ProductsPage } from './pages/ProductsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { VoiceAssistantPage } from './pages/VoiceAssistantPage'
 
@@ -87,6 +88,16 @@ export function App() {
           <ProtectedRoute>
             <AppLayout>
               <FarmProfilePage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/products"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <ProductsPage />
             </AppLayout>
           </ProtectedRoute>
         }

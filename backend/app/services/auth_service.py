@@ -1,16 +1,22 @@
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import hashlib
 import hmac
 import json
 import logging
 import os
-from pathlib import Path
 import secrets
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 import uuid
 
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
 from app.db.database import get_database_path, get_db_connection
+from app.db.models import FarmRecord, UserRecord
+from app.db.mysql import MySQLDatabaseError, SessionLocal
 from app.schemas.auth_schema import (
     AuthTokenResponse,
     ChangePasswordRequest,
@@ -18,6 +24,7 @@ from app.schemas.auth_schema import (
     LoginRequest,
     ResetPasswordConfirmRequest,
     SignUpRequest,
+    SupportedLanguage,
     UpdateProfileRequest,
     UserProfileResponse,
 )
@@ -29,6 +36,25 @@ _SCRYPT_R = 8
 _SCRYPT_P = 1
 _SCRYPT_DKLEN = 32
 _DEFAULT_TOKEN_MINUTES = 1440  # 24 hours
+_SQLITE_SHADOW_PASSWORD_MARKER = "!mysql-managed!"
+
+_LANG_CODE_TO_DB: dict[str, str] = {
+    "en": "English",
+    "english": "English",
+    "hi": "Hindi",
+    "hindi": "Hindi",
+    "te": "Telugu",
+    "telugu": "Telugu",
+}
+
+_DB_TO_LANG_CODE: dict[str, SupportedLanguage] = {
+    "en": "en",
+    "english": "en",
+    "hi": "hi",
+    "hindi": "hi",
+    "te": "te",
+    "telugu": "te",
+}
 
 
 class AuthError(Exception):
@@ -43,8 +69,53 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _utc_naive_now() -> datetime:
+    return _utc_now().replace(tzinfo=None)
+
+
 def _iso_utc(dt: datetime) -> str:
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc).isoformat()
+
+
+def lang_code_to_db(language: Optional[str]) -> str:
+    if not language:
+        return "English"
+    return _LANG_CODE_TO_DB.get(language.strip().lower(), "English")
+
+
+def db_to_lang_code(language: Optional[str]) -> SupportedLanguage:
+    if not language:
+        return "en"
+    return _DB_TO_LANG_CODE.get(language.strip().lower(), "en")
+
+
+def _normalize_phone(phone_number: Optional[str]) -> Optional[str]:
+    if phone_number is None:
+        return None
+    cleaned = phone_number.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 20:
+        raise AuthError(
+            "invalid_phone_number",
+            "Phone number must be 20 characters or fewer.",
+            status_code=422,
+        )
+    return cleaned
+
+
+def _parse_mysql_user_id(user_id: str) -> Optional[int]:
+    cleaned = str(user_id or "").strip()
+    if not cleaned or not cleaned.isdigit():
+        return None
+    parsed = int(cleaned)
+    return parsed if parsed > 0 else None
+
+
+def _is_user_active(user: UserRecord) -> bool:
+    return True if user.is_active is None else bool(user.is_active)
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -133,21 +204,6 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
-def _row_to_user_profile(row: Any) -> UserProfileResponse:
-    return UserProfileResponse(
-        id=row["id"],
-        full_name=row["full_name"],
-        email=row["email"],
-        phone_number=row["phone_number"] or "",
-        preferred_language=row["preferred_language"] or "en",
-        farm_location=row["farm_location"] or "",
-        district=row["district"] or "",
-        state=row["state"] or "",
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-    )
-
-
 def _split_location(farm_location: str) -> tuple[str, str]:
     cleaned = farm_location.strip()
     if not cleaned:
@@ -156,6 +212,225 @@ def _split_location(farm_location: str) -> tuple[str, str]:
     if len(parts) >= 2:
         return parts[0], ", ".join(parts[1:])
     return parts[0], ""
+
+
+def _sqlite_shadow_email(conn: Any, user_id_str: str, real_email: str) -> str:
+    conflict = conn.execute(
+        "SELECT id FROM users WHERE email = ? AND id != ?",
+        (real_email, user_id_str),
+    ).fetchone()
+    if conflict is not None:
+        return f"mysql-uid-{user_id_str}@shadow.local"
+    return real_email
+
+
+def _sync_sqlite_user_shadow(
+    *,
+    user: UserRecord,
+    farm_location: Optional[str] = None,
+    district: Optional[str] = None,
+    state: Optional[str] = None,
+) -> tuple[str, str, str]:
+    """
+    Maintain a non-credential reference row in SQLite `users` so existing SQLite
+    tables with `FOREIGN KEY (user_id) REFERENCES users (id)` (`farms`,
+    `diagnosis_history`, `password_reset_tokens`) continue working alongside
+    `farm_location`/`district`/`state` without altering the MySQL `users` schema.
+    """
+    user_id_str = str(user.user_id)
+    now_iso = _iso_utc(_utc_now())
+    created_iso = _iso_utc(user.created_at) if user.created_at else now_iso
+    updated_iso = _iso_utc(user.updated_at) if user.updated_at else now_iso
+    lang_code = db_to_lang_code(user.preferred_language)
+    phone_str = user.phone or ""
+
+    with get_db_connection() as conn:
+        existing = conn.execute(
+            "SELECT farm_location, district, state FROM users WHERE id = ?",
+            (user_id_str,),
+        ).fetchone()
+        resolved_loc = (
+            farm_location
+            if farm_location is not None
+            else (existing["farm_location"] if existing is not None else "")
+        )
+        resolved_dist = (
+            district
+            if district is not None
+            else (existing["district"] if existing is not None else "")
+        )
+        resolved_state = (
+            state
+            if state is not None
+            else (existing["state"] if existing is not None else "")
+        )
+        shadow_email = _sqlite_shadow_email(conn, user_id_str, user.email)
+
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO users (
+                    id, full_name, email, password_hash, phone_number,
+                    preferred_language, farm_location, state, district,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id_str,
+                    user.full_name,
+                    shadow_email,
+                    _SQLITE_SHADOW_PASSWORD_MARKER,
+                    phone_str,
+                    lang_code,
+                    resolved_loc,
+                    resolved_state,
+                    resolved_dist,
+                    created_iso,
+                    updated_iso,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE users
+                SET full_name = ?, email = ?, phone_number = ?, preferred_language = ?,
+                    farm_location = ?, state = ?, district = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    user.full_name,
+                    shadow_email,
+                    phone_str,
+                    lang_code,
+                    resolved_loc,
+                    resolved_state,
+                    resolved_dist,
+                    updated_iso,
+                    user_id_str,
+                ),
+            )
+
+    return resolved_loc, resolved_dist, resolved_state
+
+
+def _get_or_create_sqlite_location_fields(user: UserRecord) -> tuple[str, str, str]:
+    user_id_str = str(user.user_id)
+    with get_db_connection() as conn:
+        existing = conn.execute(
+            "SELECT farm_location, district, state FROM users WHERE id = ?",
+            (user_id_str,),
+        ).fetchone()
+    if existing is not None:
+        return (
+            existing["farm_location"] or "",
+            existing["district"] or "",
+            existing["state"] or "",
+        )
+    return _sync_sqlite_user_shadow(user=user)
+
+
+def _mysql_user_to_profile(
+    user: UserRecord,
+    *,
+    farm_location: str = "",
+    district: str = "",
+    state: str = "",
+) -> UserProfileResponse:
+    now = _utc_now()
+    return UserProfileResponse(
+        id=str(user.user_id),
+        full_name=user.full_name,
+        email=user.email,
+        phone_number=user.phone or "",
+        preferred_language=db_to_lang_code(user.preferred_language),
+        farm_location=farm_location,
+        district=district,
+        state=state,
+        created_at=_iso_utc(user.created_at) if user.created_at else _iso_utc(now),
+        updated_at=_iso_utc(user.updated_at) if user.updated_at else _iso_utc(now),
+    )
+
+
+@contextmanager
+def _mysql_session_scope(db: Optional[Session] = None) -> Iterator[Session]:
+    owns_session = db is None
+    try:
+        session = db if db is not None else SessionLocal()
+    except MySQLDatabaseError as exc:
+        logger.warning("MySQL session creation failed (%s).", exc.error_code)
+        raise AuthError(
+            "database_unavailable",
+            "Authentication database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    except SQLAlchemyError as exc:
+        logger.warning("SQLAlchemy session error (%s).", type(exc).__name__)
+        raise AuthError(
+            "database_unavailable",
+            "Authentication database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+
+    try:
+        yield session
+    except AuthError:
+        if owns_session:
+            session.rollback()
+        raise
+    except MySQLDatabaseError as exc:
+        if owns_session:
+            session.rollback()
+        logger.warning("MySQL authentication operation failed (%s).", exc.error_code)
+        raise AuthError(
+            "database_unavailable",
+            "Authentication database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    except SQLAlchemyError as exc:
+        if owns_session:
+            session.rollback()
+        logger.warning("SQLAlchemy authentication query failed (%s).", type(exc).__name__)
+        raise AuthError(
+            "database_unavailable",
+            "Authentication database is temporarily unavailable.",
+            status_code=503,
+        ) from None
+    finally:
+        if owns_session:
+            session.close()
+
+
+def _raise_duplicate_error(session: Session, email: Optional[str], phone: Optional[str]) -> None:
+    session.rollback()
+    if email:
+        existing_email = (
+            session.query(UserRecord.user_id)
+            .filter(UserRecord.email == email)
+            .first()
+        )
+        if existing_email is not None:
+            raise AuthError(
+                "email_already_registered",
+                "An account with this email already exists. Please sign in.",
+                status_code=409,
+            )
+    if phone is not None:
+        existing_phone = (
+            session.query(UserRecord.user_id)
+            .filter(UserRecord.phone == phone)
+            .first()
+        )
+        if existing_phone is not None:
+            raise AuthError(
+                "phone_already_registered",
+                "An account with this phone number is already registered.",
+                status_code=409,
+            )
+    raise AuthError(
+        "account_conflict",
+        "An account with this email or phone number already exists.",
+        status_code=409,
+    )
 
 
 def create_access_token(user: UserProfileResponse) -> tuple[str, str]:
@@ -222,74 +497,91 @@ def decode_and_verify_token(token: str) -> dict[str, Any]:
 
 
 class AuthService:
-    def signup(self, request: SignUpRequest) -> AuthTokenResponse:
-        now_iso = _iso_utc(_utc_now())
-        user_id = f"usr_{uuid.uuid4().hex[:16]}"
-        district, state = _split_location(request.farm_location or "")
+    def signup(
+        self,
+        request: SignUpRequest,
+        db: Optional[Session] = None,
+    ) -> AuthTokenResponse:
+        cleaned_location = (request.farm_location or "").strip()
+        district, state = _split_location(cleaned_location)
+        normalized_phone = _normalize_phone(request.phone_number)
         password_hash = hash_password(request.password)
+        now_naive = _utc_naive_now()
 
-        with get_db_connection() as conn:
-            existing = conn.execute(
-                "SELECT id FROM users WHERE email = ?",
-                (request.email,),
-            ).fetchone()
-            if existing is not None:
+        with _mysql_session_scope(db) as session:
+            existing_email = (
+                session.query(UserRecord.user_id)
+                .filter(UserRecord.email == request.email)
+                .first()
+            )
+            if existing_email is not None:
                 raise AuthError(
                     "email_already_registered",
                     "An account with this email already exists. Please sign in.",
                     status_code=409,
                 )
 
-            conn.execute(
-                """
-                INSERT INTO users (
-                    id, full_name, email, password_hash, phone_number,
-                    preferred_language, farm_location, state, district,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    user_id,
-                    request.full_name,
-                    request.email,
-                    password_hash,
-                    (request.phone_number or "").strip(),
-                    request.preferred_language,
-                    (request.farm_location or "").strip(),
-                    state,
-                    district,
-                    now_iso,
-                    now_iso,
-                ),
-            )
-
-            # Seed an initial primary farm profile when farmer provides a farm location during signup.
-            if request.farm_location and request.farm_location.strip():
-                conn.execute(
-                    """
-                    INSERT INTO farms (
-                        id, user_id, name, location, size_acres, soil_type,
-                        irrigation_type, crops_json, notes, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        f"farm_{uuid.uuid4().hex[:14]}",
-                        user_id,
-                        "Primary Farm",
-                        request.farm_location.strip(),
-                        2.0,
-                        "Loam",
-                        "Drip",
-                        json.dumps([]),
-                        "Created from farmer registration.",
-                        now_iso,
-                        now_iso,
-                    ),
+            if normalized_phone is not None:
+                existing_phone = (
+                    session.query(UserRecord.user_id)
+                    .filter(UserRecord.phone == normalized_phone)
+                    .first()
                 )
+                if existing_phone is not None:
+                    raise AuthError(
+                        "phone_already_registered",
+                        "An account with this phone number is already registered.",
+                        status_code=409,
+                    )
 
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            user_row = UserRecord(
+                full_name=request.full_name,
+                email=request.email,
+                phone=normalized_phone,
+                password_hash=password_hash,
+                preferred_language=lang_code_to_db(request.preferred_language),
+                role="farmer",
+                is_active=True,
+                created_at=now_naive,
+                updated_at=now_naive,
+            )
+            session.add(user_row)
+            try:
+                session.flush()
+                # Seed an initial Primary Farm in MySQL atomically with registration
+                # when a farm location is supplied (never writes duplicate farms to SQLite).
+                if cleaned_location:
+                    session.add(
+                        FarmRecord(
+                            user_id=user_row.user_id,
+                            farm_name="Primary Farm",
+                            location=cleaned_location,
+                            area=Decimal("2.00"),
+                            area_unit="acres",
+                            soil_type="Loam",
+                            irrigation_type="Drip",
+                            notes="Created from farmer registration.",
+                        )
+                    )
+                session.commit()
+            except IntegrityError:
+                _raise_duplicate_error(session, request.email, normalized_phone)
+            session.refresh(user_row)
 
-        user_profile = _row_to_user_profile(row)
+        user_id_str = str(user_row.user_id)
+        _sync_sqlite_user_shadow(
+            user=user_row,
+            farm_location=cleaned_location,
+            district=district,
+            state=state,
+        )
+
+        user_profile = _mysql_user_to_profile(
+            user_row,
+            farm_location=cleaned_location,
+            district=district,
+            state=state,
+        )
         token, expires_at = create_access_token(user_profile)
         return AuthTokenResponse(
             success=True,
@@ -298,21 +590,39 @@ class AuthService:
             user=user_profile,
         )
 
-    def login(self, request: LoginRequest) -> AuthTokenResponse:
-        with get_db_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM users WHERE email = ?",
-                (request.email,),
-            ).fetchone()
+    def login(
+        self,
+        request: LoginRequest,
+        db: Optional[Session] = None,
+    ) -> AuthTokenResponse:
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.email == request.email)
+                .first()
+            )
 
-        if row is None or not verify_password(request.password, row["password_hash"]):
+        if user_row is None or not verify_password(request.password, user_row.password_hash):
             raise AuthError(
                 "invalid_credentials",
                 "Invalid email or password.",
                 status_code=401,
             )
 
-        user_profile = _row_to_user_profile(row)
+        if not _is_user_active(user_row):
+            raise AuthError(
+                "account_inactive",
+                "This account is inactive. Please contact support.",
+                status_code=403,
+            )
+
+        farm_location, district, state = _get_or_create_sqlite_location_fields(user_row)
+        user_profile = _mysql_user_to_profile(
+            user_row,
+            farm_location=farm_location,
+            district=district,
+            state=state,
+        )
         token, expires_at = create_access_token(user_profile)
         return AuthTokenResponse(
             success=True,
@@ -321,16 +631,47 @@ class AuthService:
             user=user_profile,
         )
 
-    def get_user_from_token(self, token: str) -> tuple[UserProfileResponse, dict[str, Any]]:
+    def get_user_from_token(
+        self,
+        token: str,
+        db: Optional[Session] = None,
+    ) -> tuple[UserProfileResponse, dict[str, Any]]:
         payload = decode_and_verify_token(token)
-        with get_db_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM users WHERE id = ?",
-                (payload["sub"],),
-            ).fetchone()
-        if row is None:
+        mysql_user_id = _parse_mysql_user_id(str(payload.get("sub") or ""))
+        if mysql_user_id is None:
+            raise AuthError(
+                "invalid_token",
+                "Session token subject is invalid.",
+                status_code=401,
+            )
+
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.user_id == mysql_user_id)
+                .first()
+            )
+
+        if user_row is None:
             raise AuthError("user_not_found", "Account not found.", status_code=401)
-        return _row_to_user_profile(row), payload
+
+        if not _is_user_active(user_row):
+            raise AuthError(
+                "account_inactive",
+                "This account is inactive. Please sign in or contact support.",
+                status_code=401,
+            )
+
+        farm_location, district, state = _get_or_create_sqlite_location_fields(user_row)
+        return (
+            _mysql_user_to_profile(
+                user_row,
+                farm_location=farm_location,
+                district=district,
+                state=state,
+            ),
+            payload,
+        )
 
     def logout(self, token_payload: dict[str, Any]) -> None:
         jti = str(token_payload.get("jti") or "")
@@ -354,91 +695,153 @@ class AuthService:
         self,
         user_id: str,
         request: UpdateProfileRequest,
+        db: Optional[Session] = None,
     ) -> UserProfileResponse:
-        now_iso = _iso_utc(_utc_now())
-        with get_db_connection() as conn:
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            if row is None:
+        mysql_user_id = _parse_mysql_user_id(user_id)
+        if mysql_user_id is None:
+            raise AuthError("user_not_found", "Account not found.", status_code=404)
+
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.user_id == mysql_user_id)
+                .first()
+            )
+            if user_row is None:
                 raise AuthError("user_not_found", "Account not found.", status_code=404)
+            if not _is_user_active(user_row):
+                raise AuthError(
+                    "account_inactive",
+                    "This account is inactive. Please contact support.",
+                    status_code=403,
+                )
 
-            full_name = (
-                request.full_name.strip()
-                if request.full_name is not None
-                else row["full_name"]
-            )
-            phone_number = (
-                request.phone_number.strip()
-                if request.phone_number is not None
-                else row["phone_number"]
-            )
-            preferred_language = (
-                request.preferred_language
-                if request.preferred_language is not None
-                else row["preferred_language"]
-            )
-            farm_location = (
-                request.farm_location.strip()
-                if request.farm_location is not None
-                else row["farm_location"]
-            )
-            district = row["district"]
-            state = row["state"]
-            if request.farm_location is not None:
-                parsed_d, parsed_s = _split_location(farm_location)
-                district = parsed_d
-                state = parsed_s
-            if request.district is not None:
-                district = request.district.strip()
-            if request.state is not None:
-                state = request.state.strip()
+            if request.full_name is not None:
+                cleaned_name = request.full_name.strip()
+                if len(cleaned_name) < 2:
+                    raise AuthError(
+                        "invalid_full_name",
+                        "Full name must be at least 2 characters.",
+                        status_code=422,
+                    )
+                user_row.full_name = cleaned_name
 
-            conn.execute(
-                """
-                UPDATE users
-                SET full_name = ?, phone_number = ?, preferred_language = ?,
-                    farm_location = ?, district = ?, state = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    full_name,
-                    phone_number,
-                    preferred_language,
-                    farm_location,
-                    district,
-                    state,
-                    now_iso,
-                    user_id,
-                ),
-            )
-            updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        return _row_to_user_profile(updated)
+            new_phone: Optional[str] = user_row.phone
+            if request.phone_number is not None:
+                new_phone = _normalize_phone(request.phone_number)
+                if new_phone is not None and new_phone != user_row.phone:
+                    conflict = (
+                        session.query(UserRecord.user_id)
+                        .filter(
+                            UserRecord.phone == new_phone,
+                            UserRecord.user_id != mysql_user_id,
+                        )
+                        .first()
+                    )
+                    if conflict is not None:
+                        raise AuthError(
+                            "phone_already_registered",
+                            "An account with this phone number is already registered.",
+                            status_code=409,
+                        )
+                user_row.phone = new_phone
 
-    def change_password(self, user_id: str, request: ChangePasswordRequest) -> None:
-        now_iso = _iso_utc(_utc_now())
-        with get_db_connection() as conn:
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            if row is None:
+            if request.preferred_language is not None:
+                user_row.preferred_language = lang_code_to_db(request.preferred_language)
+
+            user_row.updated_at = _utc_naive_now()
+
+            try:
+                session.commit()
+            except IntegrityError:
+                _raise_duplicate_error(session, None, new_phone)
+            session.refresh(user_row)
+
+        current_loc, current_dist, current_state = _get_or_create_sqlite_location_fields(user_row)
+        farm_location = (
+            request.farm_location.strip()
+            if request.farm_location is not None
+            else current_loc
+        )
+        district = current_dist
+        state = current_state
+        if request.farm_location is not None:
+            parsed_d, parsed_s = _split_location(farm_location)
+            district = parsed_d
+            state = parsed_s
+        if request.district is not None:
+            district = request.district.strip()
+        if request.state is not None:
+            state = request.state.strip()
+
+        synced_loc, synced_dist, synced_state = _sync_sqlite_user_shadow(
+            user=user_row,
+            farm_location=farm_location,
+            district=district,
+            state=state,
+        )
+        return _mysql_user_to_profile(
+            user_row,
+            farm_location=synced_loc,
+            district=synced_dist,
+            state=synced_state,
+        )
+
+    def change_password(
+        self,
+        user_id: str,
+        request: ChangePasswordRequest,
+        db: Optional[Session] = None,
+    ) -> None:
+        mysql_user_id = _parse_mysql_user_id(user_id)
+        if mysql_user_id is None:
+            raise AuthError("user_not_found", "Account not found.", status_code=404)
+
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.user_id == mysql_user_id)
+                .first()
+            )
+            if user_row is None:
                 raise AuthError("user_not_found", "Account not found.", status_code=404)
-            if not verify_password(request.current_password, row["password_hash"]):
+            if not _is_user_active(user_row):
+                raise AuthError(
+                    "account_inactive",
+                    "This account is inactive. Please contact support.",
+                    status_code=403,
+                )
+            if not verify_password(request.current_password, user_row.password_hash):
                 raise AuthError(
                     "invalid_current_password",
                     "Current password is incorrect.",
                     status_code=400,
                 )
-            conn.execute(
-                "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
-                (hash_password(request.new_password), now_iso, user_id),
-            )
+            user_row.password_hash = hash_password(request.new_password)
+            user_row.updated_at = _utc_naive_now()
+            session.commit()
 
-    def request_password_reset(self, email: str) -> ForgotPasswordResponse:
+    def request_password_reset(
+        self,
+        email: str,
+        db: Optional[Session] = None,
+    ) -> ForgotPasswordResponse:
         now = _utc_now()
         now_iso = _iso_utc(now)
         expires_iso = _iso_utc(now + timedelta(minutes=30))
-        with get_db_connection() as conn:
-            row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-            if row is not None:
-                raw_token = secrets.token_urlsafe(24)
-                token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.email == email)
+                .first()
+            )
+
+        if user_row is not None and _is_user_active(user_row):
+            _sync_sqlite_user_shadow(user=user_row)
+            raw_token = secrets.token_urlsafe(24)
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            with get_db_connection() as conn:
                 conn.execute(
                     """
                     INSERT INTO password_reset_tokens (
@@ -447,7 +850,7 @@ class AuthService:
                     """,
                     (
                         f"rst_{uuid.uuid4().hex[:14]}",
-                        row["id"],
+                        str(user_row.user_id),
                         token_hash,
                         expires_iso,
                         now_iso,
@@ -465,42 +868,51 @@ class AuthService:
             ),
         )
 
-    def confirm_password_reset(self, request: ResetPasswordConfirmRequest) -> None:
+    def confirm_password_reset(
+        self,
+        request: ResetPasswordConfirmRequest,
+        db: Optional[Session] = None,
+    ) -> None:
         token_hash = hashlib.sha256(request.reset_token.strip().encode("utf-8")).hexdigest()
         now_iso = _iso_utc(_utc_now())
-        with get_db_connection() as conn:
-            user_row = conn.execute(
-                "SELECT id FROM users WHERE email = ?",
-                (request.email,),
-            ).fetchone()
-            if user_row is None:
+
+        with _mysql_session_scope(db) as session:
+            user_row = (
+                session.query(UserRecord)
+                .filter(UserRecord.email == request.email)
+                .first()
+            )
+            if user_row is None or not _is_user_active(user_row):
                 raise AuthError(
                     "invalid_reset_token",
                     "Invalid or expired password reset token.",
                     status_code=400,
                 )
-            token_row = conn.execute(
-                """
-                SELECT * FROM password_reset_tokens
-                WHERE user_id = ? AND token_hash = ? AND used = 0 AND expires_at > ?
-                ORDER BY created_at DESC LIMIT 1
-                """,
-                (user_row["id"], token_hash, now_iso),
-            ).fetchone()
-            if token_row is None:
-                raise AuthError(
-                    "invalid_reset_token",
-                    "Invalid or expired password reset token.",
-                    status_code=400,
+
+            user_id_str = str(user_row.user_id)
+            with get_db_connection() as conn:
+                token_row = conn.execute(
+                    """
+                    SELECT * FROM password_reset_tokens
+                    WHERE user_id = ? AND token_hash = ? AND used = 0 AND expires_at > ?
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (user_id_str, token_hash, now_iso),
+                ).fetchone()
+                if token_row is None:
+                    raise AuthError(
+                        "invalid_reset_token",
+                        "Invalid or expired password reset token.",
+                        status_code=400,
+                    )
+                conn.execute(
+                    "UPDATE password_reset_tokens SET used = 1 WHERE id = ?",
+                    (token_row["id"],),
                 )
-            conn.execute(
-                "UPDATE password_reset_tokens SET used = 1 WHERE id = ?",
-                (token_row["id"],),
-            )
-            conn.execute(
-                "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
-                (hash_password(request.new_password), now_iso, user_row["id"]),
-            )
+
+            user_row.password_hash = hash_password(request.new_password)
+            user_row.updated_at = _utc_naive_now()
+            session.commit()
 
 
 auth_service = AuthService()

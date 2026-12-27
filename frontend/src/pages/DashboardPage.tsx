@@ -28,10 +28,13 @@ import { Card } from '../components/ui/Card'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../context/ToastContext'
 import {
+  deleteWeatherHistory,
   fetchCurrentWeather,
   fetchProtectedHistoryImageBlobUrl,
   getDiagnosisHistoryDetail,
+  listWeatherHistory,
   type HistoryDetailRecord,
+  type WeatherHistoryRecord,
 } from '../services'
 import type { WeatherSnapshot } from '../types/api'
 import { formatDateTime, formatPercent, formatRelativeTime } from '../utils/formatters'
@@ -89,10 +92,24 @@ export function DashboardPage() {
   const weatherLocation = activeFarm?.location || user?.farmLocation || ''
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null)
   const [weatherLoading, setWeatherLoading] = useState(false)
+  const [weatherHistory, setWeatherHistory] = useState<WeatherHistoryRecord[]>([])
 
   const [selectedDetail, setSelectedDetail] = useState<HistoryDetailRecord | null>(null)
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+
+  const loadWeatherHistory = useCallback(async () => {
+    if (!activeFarm?.id) {
+      setWeatherHistory([])
+      return
+    }
+    try {
+      const items = await listWeatherHistory({ farm_id: activeFarm.id, limit: 6 })
+      setWeatherHistory(items)
+    } catch {
+      // non-blocking
+    }
+  }, [activeFarm?.id])
 
   const loadWeather = useCallback(async () => {
     if (!weatherLocation.trim()) {
@@ -101,8 +118,15 @@ export function DashboardPage() {
     }
     setWeatherLoading(true)
     try {
-      const data = await fetchCurrentWeather({ location_name: weatherLocation.trim() })
+      const data = await fetchCurrentWeather({
+        location_name: weatherLocation.trim(),
+        farm_id: activeFarm?.id,
+        save_history: Boolean(activeFarm?.id),
+      })
       setWeather(data)
+      if (data.available && activeFarm?.id) {
+        void loadWeatherHistory()
+      }
     } catch {
       setWeather({
         available: false,
@@ -113,11 +137,15 @@ export function DashboardPage() {
     } finally {
       setWeatherLoading(false)
     }
-  }, [weatherLocation])
+  }, [activeFarm?.id, loadWeatherHistory, weatherLocation])
 
   useEffect(() => {
     void loadWeather()
   }, [loadWeather])
+
+  useEffect(() => {
+    void loadWeatherHistory()
+  }, [loadWeatherHistory])
 
   useEffect(() => {
     return () => {
@@ -419,6 +447,47 @@ export function DashboardPage() {
             </Link>
           </div>
         )}
+
+        {weatherHistory.length > 0 && (
+          <div className="space-y-2 border-t border-[#E6EFE7] pt-3 dark:border-emerald-950">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-500 dark:text-emerald-200/65">
+              Recent Saved Weather History ({weatherHistory.length})
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {weatherHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE7DD] bg-white px-3 py-2 text-[11px] dark:border-emerald-950 dark:bg-[#111c16]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-charcoal-900 dark:text-white">
+                      {item.temperature != null ? `${item.temperature.toFixed(1)}°C` : '—'} ·{' '}
+                      {item.humidity != null ? `${item.humidity.toFixed(0)}% RH` : '—'}
+                    </p>
+                    <p className="truncate text-charcoal-500 dark:text-emerald-200/65">
+                      {item.weather_condition || item.source || 'Recorded'} ·{' '}
+                      {formatRelativeTime(item.recorded_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void deleteWeatherHistory(item.id)
+                        .then(() => {
+                          setWeatherHistory((prev) => prev.filter((w) => w.id !== item.id))
+                        })
+                        .catch(() => showToast(t.errors.generic, 'error'))
+                    }}
+                    className="rounded p-1 text-charcoal-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                    aria-label="Delete weather history entry"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Main Grid: Saved History + Active Farm */}
@@ -658,6 +727,7 @@ export function DashboardPage() {
                 result={selectedDetail.report}
                 previewUrl={selectedImageUrl}
                 language={selectedDetail.language}
+                diagnosisId={selectedDetail.id}
               />
             ) : (
               <p className="text-sm text-charcoal-600 dark:text-emerald-200/80">

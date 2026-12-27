@@ -31,17 +31,44 @@ def test_all_documented_endpoints_registered_and_singletons_shared():
 
 
 def test_cors_allows_local_vite_and_blocks_wildcard_or_untrusted_origins(monkeypatch):
-    # 1. Local Vite preflight passes
-    preflight = client.options(
-        "/api/disease/detect",
+    # 1. Local Vite preflight passes for both 5173 and 5174 origins (localhost and 127.0.0.1)
+    for origin in (
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ):
+        preflight = client.options(
+            "/api/disease/detect",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, Authorization",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == origin
+        allowed_headers = {
+            h.strip().lower()
+            for h in (preflight.headers.get("access-control-allow-headers") or "").split(",")
+            if h.strip()
+        }
+        assert {"content-type", "authorization"}.issubset(allowed_headers)
+
+    # Verify auth & workspace endpoints also respond with CORS headers for localhost:5174
+    auth_preflight = client.options(
+        "/api/auth/login",
         headers={
-            "Origin": "http://localhost:5173",
+            "Origin": "http://localhost:5174",
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "Content-Type",
+            "Access-Control-Request-Headers": "Content-Type, Authorization",
         },
     )
-    assert preflight.status_code == 200
-    assert preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert auth_preflight.status_code == 200
+    assert auth_preflight.headers.get("access-control-allow-origin") == "http://localhost:5174"
+    assert "POST" in (auth_preflight.headers.get("access-control-allow-methods") or "")
+    assert "PATCH" in (auth_preflight.headers.get("access-control-allow-methods") or "")
+    assert "DELETE" in (auth_preflight.headers.get("access-control-allow-methods") or "")
 
     # 2. Untrusted external origin receives no ACAO header
     res_bad = client.get("/health", headers={"Origin": "https://untrusted.example.com"})
@@ -55,3 +82,4 @@ def test_cors_allows_local_vite_and_blocks_wildcard_or_untrusted_origins(monkeyp
 
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*, https://app.krishimitra.example/")
     assert get_cors_allowed_origins() == ["https://app.krishimitra.example"]
+
