@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import gc
 import json
 import logging
 import os
@@ -231,6 +232,10 @@ class BasePlantClassifier(ABC):
             load_error=self.load_error,
         )
 
+    def unload(self) -> None:
+        """Optional hook to release model weights from memory."""
+        return None
+
     @abstractmethod
     def predict(
         self,
@@ -346,6 +351,7 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
     BioCLIP (imageomics/bioclip, ViT-B/16) zero-shot plant species classifier on CPU.
     Precomputes and caches per-prompt-family L2-normalized text embeddings for all 32
     Indian crops & plants as well as out-of-catalog negative anchor prompts.
+    Supports thread-safe load() and unload() to stay within Render's 512 MB RAM limit.
     """
 
     def __init__(
@@ -366,7 +372,7 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
             if softmax_scale_override is not None
             else (float(env_scale) if env_scale else None)
         )
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._model: Any = None
         self._preprocess: Any = None
         self._tokenizer: Any = None
@@ -404,7 +410,7 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
 
     def load(self) -> bool:
         """
-        Download/load pretrained BioCLIP weights once and cache all per-part prompt
+        Download/load pretrained BioCLIP weights and cache all per-part prompt
         embeddings plus negative anchor embeddings. Handles failures cleanly.
         """
         with self._lock:
@@ -423,6 +429,11 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
                 return False
 
             try:
+                try:
+                    torch.set_num_threads(1)
+                except Exception:
+                    pass
+
                 self._cache_dir.mkdir(parents=True, exist_ok=True)
                 torch_device = torch.device(self._device_name)
                 model, _, preprocess = open_clip.create_model_and_transforms(
@@ -449,6 +460,7 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
                 self._symptom_cue_embeddings = self._encode_symptom_cues()
                 self._load_error = None
                 self._is_loaded = True
+                gc.collect()
                 logger.info(
                     "Loaded BioCLIP model '%s' on %s with %d cached crop species and %d negative anchors.",
                     self._model_id,
@@ -466,8 +478,28 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
                 self._symptom_cue_embeddings = None
                 self._is_loaded = False
                 self._load_error = f"Failed to load BioCLIP model '{self._model_id}': {exc}"
+                gc.collect()
                 logger.exception(self._load_error)
                 return False
+
+    def unload(self) -> None:
+        """Safely release BioCLIP model weights and cached tensors from RAM."""
+        with self._lock:
+            self._model = None
+            self._preprocess = None
+            self._tokenizer = None
+            self._text_embeddings_cache.clear()
+            self._negative_anchor_embeddings = None
+            self._symptom_cue_embeddings = None
+            self._is_loaded = False
+            gc.collect()
+            if self._torch is not None:
+                try:
+                    if hasattr(self._torch, "cuda") and self._torch.cuda.is_available():
+                        self._torch.cuda.empty_cache()
+                except Exception:
+                    pass
+            logger.info("Unloaded BioCLIP model from memory.")
 
     def _encode_catalog_for_part(self, plant_part: str) -> Any:
         """
@@ -512,28 +544,28 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
         top_k: int = 3,
     ) -> list[SymptomCueOutput]:
         """Run zero-shot visual symptom/condition cue screening via loaded BioCLIP."""
-        if not self._is_loaded or self._model is None:
-            return []
-        torch = self._torch
-        torch_device = torch.device(self._device_name)
-        if self._symptom_cue_embeddings is None:
-            with self._lock:
-                if self._symptom_cue_embeddings is None:
-                    self._symptom_cue_embeddings = self._encode_symptom_cues()
+        with self._lock:
+            if not self._is_loaded or self._model is None:
+                if not self.load():
+                    return []
+            torch = self._torch
+            torch_device = torch.device(self._device_name)
+            if self._symptom_cue_embeddings is None:
+                self._symptom_cue_embeddings = self._encode_symptom_cues()
 
-        image_tensor = self._preprocess(image).unsqueeze(0).to(torch_device)
-        with torch.no_grad():
-            image_features = self._model.encode_image(image_tensor)
-            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
-            sims = (image_features @ self._symptom_cue_embeddings.T).squeeze(0)
-            logit_scale = getattr(self._model, "logit_scale", None)
-            scale = (
-                float(self._softmax_scale_override)
-                if self._softmax_scale_override is not None
-                else (float(logit_scale.exp().item()) if logit_scale is not None else 100.0)
-            )
-            rel = (scale * sims).softmax(dim=-1)
-            sorted_vals, sorted_idx = torch.sort(sims, descending=True)
+            image_tensor = self._preprocess(image).unsqueeze(0).to(torch_device)
+            with torch.no_grad():
+                image_features = self._model.encode_image(image_tensor)
+                image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+                sims = (image_features @ self._symptom_cue_embeddings.T).squeeze(0)
+                logit_scale = getattr(self._model, "logit_scale", None)
+                scale = (
+                    float(self._softmax_scale_override)
+                    if self._softmax_scale_override is not None
+                    else (float(logit_scale.exp().item()) if logit_scale is not None else 100.0)
+                )
+                rel = (scale * sims).softmax(dim=-1)
+                sorted_vals, sorted_idx = torch.sort(sims, descending=True)
 
         k = min(max(1, top_k), len(SYMPTOM_CUE_DEFINITIONS))
         cues: list[SymptomCueOutput] = []
@@ -584,7 +616,6 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
         weights = torch.tensor(PART_WEIGHTS[part_key], device=torch_device, dtype=prompt_tensor.dtype)
 
         with torch.no_grad():
-            # Per-prompt cosine similarities: (N, 3)
             flat_prompts = prompt_tensor.view(-1, prompt_tensor.shape[-1])
             per_prompt_sims = (image_features @ flat_prompts.T).view(
                 len(self._catalog), len(PROMPT_FAMILIES)
@@ -599,7 +630,6 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
 
             relative_scores = (scale * aggregated_sims).softmax(dim=-1)
 
-            # Evaluate out-of-catalog negative anchors
             max_neg_sim: float | None = None
             matched_neg_label: str | None = None
             if self._negative_anchor_embeddings is not None:
@@ -651,16 +681,18 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
         plant_part: str = "unknown",
         top_k: int = 3,
     ) -> ClassificationOutput:
-        if not self._is_loaded or self._model is None:
-            raise RuntimeError(self._load_error or "BioCLIP model is not loaded.")
+        with self._lock:
+            if not self._is_loaded or self._model is None:
+                if not self.load():
+                    raise RuntimeError(self._load_error or "BioCLIP model is not loaded.")
 
-        torch = self._torch
-        torch_device = torch.device(self._device_name)
-        image_tensor = self._preprocess(image).unsqueeze(0).to(torch_device)
-        with torch.no_grad():
-            image_features = self._model.encode_image(image_tensor)
-            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
-        return self._score_image_features(image_features, plant_part=plant_part, top_k=top_k)
+            torch = self._torch
+            torch_device = torch.device(self._device_name)
+            image_tensor = self._preprocess(image).unsqueeze(0).to(torch_device)
+            with torch.no_grad():
+                image_features = self._model.encode_image(image_tensor)
+                image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+            return self._score_image_features(image_features, plant_part=plant_part, top_k=top_k)
 
     def predict_multi_with_diagnostics(
         self,
@@ -673,15 +705,18 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
             raise ValueError("At least one image must be supplied.")
         if len(images) == 1:
             return self.predict_with_diagnostics(images[0], plant_part=plant_part, top_k=top_k)
-        if not self._is_loaded or self._model is None:
-            raise RuntimeError(self._load_error or "BioCLIP model is not loaded.")
 
-        torch = self._torch
-        torch_device = torch.device(self._device_name)
-        batch = torch.stack([self._preprocess(img) for img in images]).to(torch_device)
-        with torch.no_grad():
-            feats = self._model.encode_image(batch)
-            feats = feats / feats.norm(dim=-1, keepdim=True)
-            avg_feat = feats.mean(dim=0, keepdim=True)
-            avg_feat = avg_feat / avg_feat.norm(dim=-1, keepdim=True)
-        return self._score_image_features(avg_feat, plant_part=plant_part, top_k=top_k)
+        with self._lock:
+            if not self._is_loaded or self._model is None:
+                if not self.load():
+                    raise RuntimeError(self._load_error or "BioCLIP model is not loaded.")
+
+            torch = self._torch
+            torch_device = torch.device(self._device_name)
+            batch = torch.stack([self._preprocess(img) for img in images]).to(torch_device)
+            with torch.no_grad():
+                feats = self._model.encode_image(batch)
+                feats = feats / feats.norm(dim=-1, keepdim=True)
+                avg_feat = feats.mean(dim=0, keepdim=True)
+                avg_feat = avg_feat / avg_feat.norm(dim=-1, keepdim=True)
+            return self._score_image_features(avg_feat, plant_part=plant_part, top_k=top_k)
