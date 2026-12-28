@@ -157,6 +157,8 @@ class DiseaseDetectResponse(BaseModel):
     model_info: DiseaseModelInfo
     weather: Optional[WeatherSnapshot] = None
     agricultural_guidance: Optional[DiseaseGuidanceSummary] = None
+    quick_recommendation: Optional[str] = None
+    concise_suggestion: Optional[str] = None
     message: str
 
 

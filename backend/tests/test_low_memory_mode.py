@@ -35,10 +35,6 @@ def test_low_memory_mode_defaults_false_and_parses_env(monkeypatch):
 
 def test_low_memory_mode_blocks_bioclip_and_efficientnet_with_503(monkeypatch):
     monkeypatch.setenv("LOW_MEMORY_MODE", "true")
-    monkeypatch.setattr(plant_routes.plant_classifier, "_is_loaded", False)
-    monkeypatch.setattr(plant_routes.plant_classifier, "_load_error", None)
-    monkeypatch.setattr(disease_routes.disease_classifier, "_loaded", False)
-    monkeypatch.setattr(disease_routes.disease_classifier, "_load_error", None)
 
     local_bioclip = BioCLIPPlantClassifier()
     assert local_bioclip.load() is False
@@ -50,67 +46,70 @@ def test_low_memory_mode_blocks_bioclip_and_efficientnet_with_503(monkeypatch):
     assert local_disease.is_loaded is False
     assert "LOW_MEMORY_MODE" in (local_disease.get_model_info().load_error or "")
 
-    client = TestClient(app)
-    img_bytes = _make_jpeg_bytes()
-
-    plant_res = client.post(
-        "/api/plant/identify",
-        files={"file": ("leaf.jpg", img_bytes, "image/jpeg")},
-    )
-    assert plant_res.status_code == 503
-    assert plant_res.json()["error_code"] == "MODEL_NOT_READY"
-
-    disease_res = client.post(
-        "/api/disease/detect",
-        files={"file": ("leaf.jpg", img_bytes, "image/jpeg")},
-    )
-    assert disease_res.status_code == 503
-    assert disease_res.json()["error_code"] == "MODEL_NOT_READY"
-
-    # Removed RAG endpoints must stay removed (404)
-    assert client.post("/api/knowledge/search", json={"query": "tomato"}).status_code == 404
-    assert (
-        client.post(
-            "/api/knowledge/ingest",
-            files={"file": ("manual.pdf", b"%PDF-1.4 fake", "application/pdf")},
-        ).status_code
-        == 404
-    )
-
-    class _LoadedStubBioCLIP:
-        is_loaded = True
-
-        def get_model_info(self):
-            return ModelMetadata(
-                is_model_loaded=True,
-                model_name="stub",
-                model_version="1.0",
-                device="cpu",
-                catalog_size=32,
-                supported_visual_cues=[],
-            )
-
-        def predict_with_diagnostics(self, image, plant_part="unknown", top_k=3):
-            return SimpleNamespace(
-                candidates=[
-                    PlantPredictionCandidate(
-                        plant_name="Tomato",
-                        scientific_name="Solanum lycopersicum",
-                        confidence=0.95,
-                        similarity_score=0.35,
-                        relative_softmax_score=0.95,
-                    )
-                ],
-                top1_similarity=0.35,
-                top2_similarity=0.20,
-                similarity_margin=0.15,
-                softmax_scale=100.0,
-                max_negative_similarity=0.10,
-                matched_negative_anchor=None,
-            )
-
-    orig_clf = plant_routes.plant_identification_service.classifier
+    orig_p_clf = plant_routes.plant_identification_service.classifier
+    orig_d_clf = disease_routes.disease_detection_service.disease_classifier
+    plant_routes.plant_identification_service.classifier = local_bioclip
+    disease_routes.disease_detection_service.disease_classifier = local_disease
     try:
+        client = TestClient(app)
+        img_bytes = _make_jpeg_bytes()
+
+        plant_res = client.post(
+            "/api/plant/identify",
+            files={"file": ("leaf.jpg", img_bytes, "image/jpeg")},
+        )
+        assert plant_res.status_code == 503
+        assert plant_res.json()["error_code"] == "MODEL_NOT_READY"
+
+        disease_res = client.post(
+            "/api/disease/detect",
+            files={"file": ("leaf.jpg", img_bytes, "image/jpeg")},
+        )
+        assert disease_res.status_code == 503
+        assert disease_res.json()["error_code"] == "MODEL_NOT_READY"
+
+        # Removed RAG endpoints must stay removed (404)
+        assert client.post("/api/knowledge/search", json={"query": "tomato"}).status_code == 404
+        assert (
+            client.post(
+                "/api/knowledge/ingest",
+                files={"file": ("manual.pdf", b"%PDF-1.4 fake", "application/pdf")},
+            ).status_code
+            == 404
+        )
+
+        class _LoadedStubBioCLIP:
+            is_loaded = True
+
+            def get_model_info(self):
+                return ModelMetadata(
+                    is_model_loaded=True,
+                    model_name="stub",
+                    model_version="1.0",
+                    device="cpu",
+                    catalog_size=32,
+                    supported_visual_cues=[],
+                )
+
+            def predict_with_diagnostics(self, image, plant_part="unknown", top_k=3):
+                return SimpleNamespace(
+                    candidates=[
+                        PlantPredictionCandidate(
+                            plant_name="Tomato",
+                            scientific_name="Solanum lycopersicum",
+                            confidence=0.95,
+                            similarity_score=0.35,
+                            relative_softmax_score=0.95,
+                        )
+                    ],
+                    top1_similarity=0.35,
+                    top2_similarity=0.20,
+                    similarity_margin=0.15,
+                    softmax_scale=100.0,
+                    max_negative_similarity=0.10,
+                    matched_negative_anchor=None,
+                )
+
         plant_routes.plant_identification_service.classifier = _LoadedStubBioCLIP()
         disease_res_2 = client.post(
             "/api/disease/detect",
@@ -118,9 +117,10 @@ def test_low_memory_mode_blocks_bioclip_and_efficientnet_with_503(monkeypatch):
         )
         assert disease_res_2.status_code == 503
         assert disease_res_2.json()["error_code"] == "DISEASE_MODEL_NOT_READY"
-        assert disease_routes.disease_classifier.is_loaded is False
+        assert local_disease.is_loaded is False
     finally:
-        plant_routes.plant_identification_service.classifier = orig_clf
+        plant_routes.plant_identification_service.classifier = orig_p_clf
+        disease_routes.disease_detection_service.disease_classifier = orig_d_clf
 
 
 @pytest.mark.parametrize(

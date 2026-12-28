@@ -130,12 +130,13 @@ class PlantIdentificationService:
         thresholds = self.get_thresholds()
 
         if not self.classifier.is_loaded:
-            if is_low_memory_mode():
+            clf_is_lightweight = bool(getattr(self.classifier, "is_lightweight", False))
+            if is_low_memory_mode() and not clf_is_lightweight:
                 raise ModelNotIntegratedError(
                     message=(
                         model_info.load_error
-                        or "BioCLIP plant identification is temporarily disabled in low-memory mode "
-                        "(LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                        or "Heavy BioCLIP plant identification is disabled in low-memory mode "
+                        "(LOW_MEMORY_MODE=true). Use the lightweight MobileNetV3-Small ONNX model."
                     ),
                     image_metadata=validated.metadata,
                     model_info=model_info,

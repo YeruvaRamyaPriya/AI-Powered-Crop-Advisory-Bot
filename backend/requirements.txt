@@ -1,4 +1,8 @@
-# Core FastAPI backend
+# Lightweight Production Dependencies (Render Free 512 MB RAM)
+# Uses ONNX Runtime CPU with MobileNetV3-Small INT8 models.
+# For local PyTorch training, ONNX export, BioCLIP/EfficientNet backups, and pytest,
+# install requirements-dev.txt instead.
+
 fastapi==0.168.4
 uvicorn==0.58.0
 python-multipart==0.0.37
@@ -9,23 +13,6 @@ PyMySQL==1.2.4
 cryptography==51.0.1
 pillow==13.0.0
 groq==1.7.0
-
-# BioCLIP plant species identification & disease classification.
-# Pin CPU-only wheels on Linux (Render) to avoid downloading large CUDA builds,
-# while preserving local Windows/macOS installations.
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.16.0+cpu; sys_platform == "linux"
-torchvision==0.29.2+cpu; sys_platform == "linux"
-torch==2.16.0; sys_platform != "linux"
-torchvision==0.29.2; sys_platform != "linux"
-open-clip-torch==4.3.0
-huggingface-hub==2.8.0
-timm==1.0.32
-safetensors==0.8.0
-numpy==2.4.6
-scikit-learn==1.9.1
-
-# Testing
 httpx==0.29.0
-httpx2==2.18.1
-pytest==9.2.0
+numpy==2.4.6
+onnxruntime==1.32.0

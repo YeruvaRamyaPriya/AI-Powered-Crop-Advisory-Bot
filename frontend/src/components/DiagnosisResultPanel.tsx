@@ -3,18 +3,13 @@ import { Link } from 'react-router-dom'
 import {
   AlertOctagon,
   AlertTriangle,
-  BookOpen,
   CheckCircle2,
-  CloudRain,
-  Droplets,
   Globe2,
   Leaf,
   Loader2,
   MessageSquarePlus,
   Microscope,
   PackageCheck,
-  Pause,
-  Play,
   RefreshCw,
   RotateCcw,
   Send,
@@ -22,9 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
-  Thermometer,
   Volume2,
-  Wind,
 } from 'lucide-react'
 import {
   Bar,
@@ -50,7 +43,6 @@ import type {
   ChatMessageResponse,
   DiseaseDetectResponse,
   PlantIdentificationResponse,
-  StructuredDiseaseGuidance,
   SupportedLanguage,
 } from '../types/api'
 import { DIAGNOSIS_I18N } from '../utils/diagnosisI18n'
@@ -59,16 +51,109 @@ import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 import { Card } from './ui/Card'
 
-const SECTION_ORDER: Array<keyof StructuredDiseaseGuidance> = [
-  'crop_name',
-  'observed_symptoms',
-  'possible_disease',
-  'contributing_factors',
-  'weather_observations',
-  'preventive_measures',
-  'recommended_next_steps',
-  'expert_consultation',
-]
+const SUMMARY_LABELS: Record<
+  SupportedLanguage,
+  {
+    heading: string
+    plant: string
+    disease: string
+    confidence: string
+    quickRecommendation: string
+    suggestion: string
+    healthy: string
+    inconclusive: string
+    unsupported: string
+    unclear: string
+    listen: string
+    stop: string
+  }
+> = {
+  en: {
+    heading: 'Diagnosis Summary',
+    plant: 'Plant',
+    disease: 'Disease',
+    confidence: 'Confidence',
+    quickRecommendation: 'Quick Recommendation',
+    suggestion: 'Suggestion',
+    healthy: 'Healthy',
+    inconclusive: 'Inconclusive',
+    unsupported: 'Unsupported Crop',
+    unclear: 'Unclear Plant Photo',
+    listen: 'Listen',
+    stop: 'Stop',
+  },
+  hi: {
+    heading: 'निदान सारांश',
+    plant: 'पौधा',
+    disease: 'रोग',
+    confidence: 'विश्वास',
+    quickRecommendation: 'त्वरित सुझाव',
+    suggestion: 'सुझाव',
+    healthy: 'स्वस्थ',
+    inconclusive: 'अनिश्चित',
+    unsupported: 'असमर्थित फसल',
+    unclear: 'अस्पष्ट फोटो',
+    listen: 'सुनें',
+    stop: 'रोकें',
+  },
+  te: {
+    heading: 'నిర్ధారణ సారాంశం',
+    plant: 'మొక్క',
+    disease: 'తెగులు',
+    confidence: 'నమ్మకం',
+    quickRecommendation: 'తక్షణ సూచన',
+    suggestion: 'సూచన',
+    healthy: 'ఆరోగ్యకరమైనది',
+    inconclusive: 'అనిశ్చితం',
+    unsupported: 'మద్దతు లేని పంట',
+    unclear: 'అస్పష్ట ఫోటో',
+    listen: 'వినండి',
+    stop: 'ఆపండి',
+  },
+}
+
+function getFallbackQuickRecommendation(
+  result: DiseaseDetectResponse,
+  language: SupportedLanguage,
+): string {
+  const crop = result.identified_crop || ''
+  if (result.status === 'healthy_detected' || result.predicted_disease?.is_healthy) {
+    if (language === 'hi') {
+      return `नियमित रूप से ${crop || 'फसल'} की पत्तियां जांचें और जड़ के पास संतुलित सिंचाई जारी रखें।`
+    }
+    if (language === 'te') {
+      return `${crop || 'పంట'} ఆకులను తరచుగా పరిశీలించి మొదలు వద్ద సమతుల్యంగా నీరు పోయండి.`
+    }
+    return `Keep checking ${crop || 'your crop'} leaves regularly and maintain balanced soil-level watering.`
+  }
+  if (result.status === 'unsupported_crop') {
+    if (language === 'hi') {
+      return `${crop || 'इस फसल'} की जांच के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।`
+    }
+    if (language === 'te') {
+      return `${crop || 'ఈ పంట'} పరీక్ష కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.`
+    }
+    return `Consult your local KVK for guidance specific to ${crop || 'this crop'}.`
+  }
+  if (result.status === 'uncertain_disease' || result.status === 'plant_identification_uncertain') {
+    if (language === 'hi') {
+      return 'प्रभावित पत्ती के ऊपर व नीचे की साफ फोटो दोबारा लें और बिना पुष्टि स्प्रे न करें।'
+    }
+    if (language === 'te') {
+      return 'దెబ్బతిన్న ఆకు పైభాగం, కింది భాగాన్ని స్పష్టంగా ఫోటో తీసి, నిర్ధారణ లేకుండా మందు వాడకండి.'
+    }
+    return 'Retake a sharp daylight close-up of both leaf sides before applying any treatment.'
+  }
+  if (language === 'hi') {
+    return `प्रभावित ${crop || 'पौधे की'} पत्तियां हटाएं और पानी केवल जड़ के पास दें।`
+  }
+  if (language === 'te') {
+    return `దెబ్బతిన్న ${crop || 'మొక్క'} ఆకులను తొలగించి మొదలు వద్దనే నీరు పోయండి.`
+  }
+  return `Remove affected ${crop || 'plant'} leaves and water at the soil base to keep foliage dry.`
+}
+
+
 
 export function PlantResultPanel({
   result,
@@ -408,15 +493,6 @@ export function DiseaseResultPanel({
     isHealthy: c.is_healthy,
   }))
 
-  const sections = result.agricultural_guidance?.structured_sections
-
-  const buildSpeakableText = () => {
-    const g = result.agricultural_guidance
-    if (!g) return ''
-    if (!g.structured_sections) return g.summary
-    return SECTION_ORDER.map((k) => `${ui.sectionTitles[k]}. ${g.structured_sections![k]}`).join(' ')
-  }
-
   const handleFollowUpSubmit = async (questionText: string) => {
     const trimmed = questionText.trim()
     if (!trimmed || followUpLoading) return
@@ -726,162 +802,129 @@ export function DiseaseResultPanel({
         </div>
       )}
 
-      {/* Structured 8-section guidance + TTS */}
-      {result.agricultural_guidance && (
-        <div className="space-y-4 rounded-2xl border border-mint-200 bg-mint-50/55 p-4 sm:p-5 dark:border-emerald-900 dark:bg-[#0e1a13]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-forest-800 dark:text-mint-300" />
-              <h4 className="font-display text-sm font-bold text-charcoal-900 dark:text-white">
-                {ui.reportHeading} ({ui.languageName})
-              </h4>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {result.agricultural_guidance.ai_explanation_used && (
-                <Badge variant="blue" className="text-[10px]">
-                  <Sparkles className="h-3 w-3" />
-                  Groq Explained
-                </Badge>
-              )}
+      {/* Simplified 4-field diagnosis summary (Plant, Disease/Healthy, Confidence, Suggestion) */}
+      {(() => {
+        const lbl = SUMMARY_LABELS[effectiveLang] ?? SUMMARY_LABELS.en
+        const plantDisplay =
+          result.identified_crop ||
+          result.plant_identification?.predicted_plant?.plant_name ||
+          '—'
+        const isDetected = result.status === 'detected' && result.predicted_disease
+        const isHealthy = result.status === 'healthy_detected' || Boolean(result.predicted_disease?.is_healthy)
+        const diseaseDisplay = isHealthy
+          ? lbl.healthy
+          : isDetected
+            ? result.predicted_disease?.disease_name || lbl.inconclusive
+            : result.status === 'unsupported_crop'
+              ? lbl.unsupported
+              : result.status === 'plant_identification_uncertain'
+                ? lbl.unclear
+                : lbl.inconclusive
+        const rawConf =
+          (isDetected || isHealthy) && result.predicted_disease
+            ? result.predicted_disease.confidence
+            : null
+        const confDisplay = rawConf !== null ? `${Math.round(rawConf * 100)}%` : '—'
+        const quickRecDisplay =
+          result.quick_recommendation?.trim() ||
+          getFallbackQuickRecommendation(result, effectiveLang)
+        const suggestionDisplay =
+          result.concise_suggestion ||
+          result.agricultural_guidance?.summary ||
+          result.low_confidence_guidance ||
+          result.message
+        const speakLine = `${lbl.plant}: ${plantDisplay}. ${lbl.disease}: ${diseaseDisplay}.${
+          rawConf !== null ? ` ${lbl.confidence}: ${confDisplay}.` : ''
+        } ${lbl.quickRecommendation}: ${quickRecDisplay} ${lbl.suggestion}: ${suggestionDisplay}`
+
+        return (
+          <div className="space-y-4 rounded-2xl border border-mint-200 bg-mint-50/60 p-4 sm:p-5 dark:border-emerald-900 dark:bg-[#0e1a13]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Leaf className="h-4 w-4 text-forest-800 dark:text-mint-300" />
+                <h4 className="font-display text-sm font-bold text-charcoal-900 dark:text-white">
+                  {lbl.heading}
+                </h4>
+              </div>
               {tts.isSupported && (
-                <div className="flex items-center gap-1">
-                  {!tts.isSpeaking ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<Volume2 className="h-3.5 w-3.5" />}
-                      onClick={() => tts.speak(buildSpeakableText(), effectiveLang)}
-                    >
-                      {ui.listenLabel}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        leftIcon={tts.isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                        onClick={() => (tts.isPaused ? tts.resume() : tts.pause())}
-                      >
-                        {tts.isPaused ? ui.resumeLabel : ui.pauseLabel}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leftIcon={<Square className="h-3 w-3" />}
-                        onClick={() => tts.stop()}
-                      >
-                        {ui.stopLabel}
-                      </Button>
-                    </>
-                  )}
-                </div>
+                !tts.isSpeaking ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Volume2 className="h-3.5 w-3.5" />}
+                    onClick={() => tts.speak(speakLine, effectiveLang)}
+                  >
+                    {lbl.listen}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<Square className="h-3 w-3" />}
+                    onClick={() => tts.stop()}
+                  >
+                    {lbl.stop}
+                  </Button>
+                )
               )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#DCE7DD] bg-white p-3.5 dark:border-emerald-950 dark:bg-[#111c16]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-500 dark:text-emerald-200/70">
+                  {lbl.plant}
+                </p>
+                <p className="mt-1 font-display text-base font-bold text-charcoal-900 dark:text-white">
+                  {plantDisplay}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#DCE7DD] bg-white p-3.5 dark:border-emerald-950 dark:bg-[#111c16]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-500 dark:text-emerald-200/70">
+                  {lbl.disease}
+                </p>
+                <p
+                  className={`mt-1 font-display text-base font-bold ${
+                    isHealthy
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : isDetected
+                        ? 'text-amber-800 dark:text-amber-300'
+                        : 'text-charcoal-800 dark:text-white'
+                  }`}
+                >
+                  {diseaseDisplay}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#DCE7DD] bg-white p-3.5 dark:border-emerald-950 dark:bg-[#111c16]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-500 dark:text-emerald-200/70">
+                  {lbl.confidence}
+                </p>
+                <p className="mt-1 font-display text-base font-bold text-charcoal-900 dark:text-white">
+                  {confDisplay}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-emerald-200/80 bg-white p-3.5 dark:border-emerald-900 dark:bg-[#111c16]">
+              <div className="rounded-lg border border-forest-700/20 bg-mint-50 px-3 py-2.5 dark:border-emerald-800/70 dark:bg-emerald-950/35">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-forest-800 dark:text-mint-300">
+                  {lbl.quickRecommendation}
+                </p>
+                <p className="mt-0.5 text-sm font-semibold leading-snug text-charcoal-900 dark:text-white">
+                  {quickRecDisplay}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-500 dark:text-emerald-200/70">
+                  {lbl.suggestion}
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal-800 dark:text-emerald-50/90">
+                  {suggestionDisplay}
+                </p>
+              </div>
             </div>
           </div>
-
-          {tts.error && (
-            <p className="text-xs text-amber-800 dark:text-amber-300">{tts.error}</p>
-          )}
-
-          {sections ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {SECTION_ORDER.map((sectionKey) => {
-                const isWeather = sectionKey === 'weather_observations'
-                const isNextSteps = sectionKey === 'recommended_next_steps'
-                const isExpert = sectionKey === 'expert_consultation'
-                const isFullSpan = isNextSteps || isExpert || isWeather
-                const w = result.weather
-                return (
-                  <div
-                    key={sectionKey}
-                    className={`rounded-xl border p-3.5 text-xs leading-relaxed ${
-                      isFullSpan ? 'sm:col-span-2 ' : ''
-                    }${
-                      isExpert
-                        ? 'border-emerald-200 bg-white dark:border-emerald-900 dark:bg-[#111c16]'
-                        : isNextSteps
-                          ? 'border-amber-200 bg-amber-50/55 dark:border-amber-800/60 dark:bg-amber-950/20'
-                          : isWeather
-                            ? 'border-sky-200/80 bg-sky-50/45 dark:border-sky-900/60 dark:bg-sky-950/20'
-                            : 'border-[#DCE7DD] bg-white dark:border-emerald-950 dark:bg-[#111c16]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-display font-bold text-charcoal-900 dark:text-white">
-                        {ui.sectionTitles[sectionKey]}
-                      </p>
-                      {isWeather && (
-                        <Badge variant={w?.available ? 'blue' : 'slate'} className="text-[10px]">
-                          {w?.available ? `${w.source_provider || 'Weather'} Live` : ui.weatherUnavailableBadge}
-                        </Badge>
-                      )}
-                    </div>
-                    {isWeather && w?.available && (
-                      <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-medium text-charcoal-700 dark:text-emerald-100/90">
-                        {w.temperature_c !== undefined && w.temperature_c !== null && (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2 py-0.5 dark:bg-[#0e1712]">
-                            <Thermometer className="h-3 w-3 text-amber-600" />
-                            {w.temperature_c.toFixed(1)}°C
-                          </span>
-                        )}
-                        {w.relative_humidity_pct !== undefined && w.relative_humidity_pct !== null && (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2 py-0.5 dark:bg-[#0e1712]">
-                            <Droplets className="h-3 w-3 text-sky-600" />
-                            {w.relative_humidity_pct.toFixed(0)}% RH
-                          </span>
-                        )}
-                        {(w.rain_mm !== undefined && w.rain_mm !== null) ||
-                        (w.precipitation_mm !== undefined && w.precipitation_mm !== null) ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2 py-0.5 dark:bg-[#0e1712]">
-                            <CloudRain className="h-3 w-3 text-sky-700" />
-                            {(w.rain_mm ?? w.precipitation_mm ?? 0).toFixed(1)} mm rain
-                          </span>
-                        ) : null}
-                        {w.wind_speed_kmh !== undefined && w.wind_speed_kmh !== null && (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2 py-0.5 dark:bg-[#0e1712]">
-                            <Wind className="h-3 w-3 text-slate-600" />
-                            {w.wind_speed_kmh.toFixed(1)} km/h
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {isWeather && w?.available && w.forecast_days && w.forecast_days.length > 0 && (
-                      <div className="mt-2.5 grid gap-1.5 sm:grid-cols-3">
-                        {w.forecast_days.slice(0, 3).map((day) => (
-                          <div
-                            key={day.date}
-                            className="rounded-lg border border-sky-200/70 bg-white/80 px-2.5 py-1.5 text-[11px] dark:border-sky-900/50 dark:bg-[#0e1712]"
-                          >
-                            <p className="font-semibold text-charcoal-800 dark:text-white">{day.date}</p>
-                            <p className="text-charcoal-600 dark:text-emerald-200/80">
-                              {day.temp_min_c != null && day.temp_max_c != null
-                                ? `${day.temp_min_c.toFixed(0)}–${day.temp_max_c.toFixed(0)}°C`
-                                : '—'}{' '}
-                              {day.precipitation_probability_pct != null &&
-                                `· ${day.precipitation_probability_pct.toFixed(0)}% rain`}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <p className="mt-1.5 whitespace-pre-wrap text-charcoal-700 dark:text-emerald-100/85">
-                      {sections[sectionKey]}
-                    </p>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-charcoal-800 dark:text-emerald-50/90">
-              {result.agricultural_guidance.summary}
-            </p>
-          )}
-
-          <p className="rounded-xl border border-forest-800/15 bg-white/80 px-3 py-2 text-xs leading-relaxed text-charcoal-700 dark:border-emerald-900 dark:bg-[#111c16] dark:text-emerald-200/80">
-            {result.agricultural_guidance.nonchemical_priority_notice}
-          </p>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Ask Follow-Up Question directly from Diagnosis Result */}
       <div className="space-y-3 rounded-2xl border border-[#DCE7DD] bg-white p-4 sm:p-5 dark:border-emerald-900 dark:bg-[#0f1913]">

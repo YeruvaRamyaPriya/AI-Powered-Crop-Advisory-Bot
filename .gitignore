@@ -30,13 +30,19 @@ backend/data/
 backend/app/ai_models/weights_cache/
 backend/knowledge_base/model_cache/
 
-# Raw training datasets (>3 GB) and raw NIPHM PDF corpus (>400 MB)
+# Raw training datasets (>3 GB), caches & restricted-license eval images
 backend/dataset/disease_sources/
 backend/dataset/multicrop_disease/
 backend/dataset/disease_splits/
 backend/dataset/multicrop_splits/
+backend/dataset/_mobilenet_feature_cache/
+backend/dataset/labeled_dataset/*/
 backend/knowledge_base/documents/*.pdf
 backend/knowledge_base/processed/
+
+# Training/export backups (keep production *.int8.onnx & metadata json tracked)
+backend/app/ai_models/lightweight/*.pt
+backend/app/ai_models/lightweight/*.fp32.onnx
 
 # Logs, IDE & OS metadata
 *.log

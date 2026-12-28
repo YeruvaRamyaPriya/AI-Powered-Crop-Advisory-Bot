@@ -18,13 +18,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+# Load backend/.env before importing routes so LOW_MEMORY_MODE selects lightweight ONNX singletons accurately.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
+
 from app.routes.chat_routes import router as chat_router
 from app.routes.disease_routes import router as disease_router
 from app.routes.plant_routes import router as plant_router
 
 logger = logging.getLogger(__name__)
-
-load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 DEFAULT_DEV_CORS_ORIGINS = [
     "http://localhost:5173",
@@ -124,8 +125,8 @@ def _configure_cpu_threads() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Low-memory startup: do not eagerly preload BioCLIP or EfficientNet models.
-    # Each shared singleton loads lazily on its first matching request under a thread lock.
+    # Low-memory startup: do not eagerly preload AI models.
+    # Lightweight ONNX INT8 models (LOW_MEMORY_MODE=true) or local backup models load lazily on first request.
     _configure_cpu_threads()
     logger.info(
         "KrishiMitra AI started with lazy AI model loading enabled (OMP/TORCH threads capped)."

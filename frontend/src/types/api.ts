@@ -265,6 +265,8 @@ export interface DiseaseDetectResponse {
   model_info: DiseaseModelInfo
   weather?: WeatherSnapshot | null
   agricultural_guidance?: DiseaseGuidanceSummary | null
+  quick_recommendation?: string | null
+  concise_suggestion?: string | null
   message: string
 }
 

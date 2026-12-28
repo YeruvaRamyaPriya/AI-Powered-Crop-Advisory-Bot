@@ -2,6 +2,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.ai_models.plant_classifier import BioCLIPPlantClassifier, ModelNotIntegratedError
+from app.runtime_config import is_low_memory_mode
 from app.schemas.plant_schema import (
     ErrorResponse,
     PlantIdentificationResponse,
@@ -13,8 +14,17 @@ from app.services.plant_identification_service import PlantIdentificationService
 
 router = APIRouter(prefix="/api/plant", tags=["Plant Identification"])
 
-# Singleton BioCLIP classifier loaded once at application startup (not per request)
-plant_classifier = BioCLIPPlantClassifier()
+
+def _build_default_plant_classifier():
+    if is_low_memory_mode():
+        from app.ai_models.lightweight_plant_classifier import LightweightONNXPlantClassifier
+
+        return LightweightONNXPlantClassifier()
+    return BioCLIPPlantClassifier()
+
+
+# Singleton classifier loaded lazily on first request (ONNX INT8 in LOW_MEMORY_MODE, BioCLIP locally).
+plant_classifier = _build_default_plant_classifier()
 plant_identification_service = PlantIdentificationService(classifier=plant_classifier)
 
 

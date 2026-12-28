@@ -12,6 +12,7 @@ from app.ai_models.disease_classifier import (
     TorchvisionDiseaseClassifier,
     UnsupportedCropForDiseaseError,
 )
+from app.ai_models.lightweight_disease_classifier import LightweightUnsupportedCropError
 from app.runtime_config import is_low_memory_mode
 from app.schemas.disease_schema import (
     DiseaseCandidate,
@@ -375,6 +376,323 @@ def _parse_groq_5_narrative_json(reply_text: str) -> Optional[dict[str, str]]:
     return cleaned if len(cleaned) >= 4 else None
 
 
+_SPECIFIC_FALLBACK_GUIDANCE: dict[tuple[str, str], dict[str, str]] = {
+    ("potato", "early blight"): {
+        "en": "Remove the older spotted lower leaves promptly and avoid wetting foliage while watering at the soil line. Keep plants spaced for airflow, rotate away from potato or tomato next season, and consult a local KVK if lesions spread.",
+        "hi": "निचली पुरानी धब्बेदार पत्तियों को तुरंत हटा दें और पानी सीधे जड़ के पास दें ताकि पत्तियां सूखी रहें। पौधों के बीच हवा का बहाव बनाए रखें, अगले मौसम में आलू या टमाटर के अलावा दूसरी फसल से फसल-चक्र अपनाएं और बीमारी बढ़ने पर स्थानीय कृषि विज्ञान केंद्र से सलाह लें।",
+        "te": "మచ్చలు పడిన దిగువ పాత ఆకులను వెంటనే తొలగించి, ఆకులు తడవకుండా నేల వద్దనే నీరు పోయండి. మొక్కల మధ్య గాలి ప్రసరణ ఉండేలా చూసి, వచ్చే సీజన్‌లో బంగాళాదుంప లేదా టమాటా కాకుండా పంట మార్పిడి చేయండి; మచ్చలు పెరిగితే స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("tomato", "early blight"): {
+        "en": "Prune the lower affected leaves, stake plants off the soil, and mulch the base to reduce soil splash during watering. Water at the base rather than overhead, rotate crops next season, and check with a local KVK if spots continue spreading.",
+        "hi": "नीचे की प्रभावित पत्तियों की छंटाई करें, पौधों को सहारा देकर मिट्टी से ऊपर रखें और मिट्टी के छींटे रोकने के लिए मल्चिंग करें। ऊपर से पानी देने से बचें, अगले मौसम में फसल चक्र अपनाएं और समस्या बढ़ने पर स्थानीय कृषि विज्ञान केंद्र से परामर्श लें।",
+        "te": "దిగువన మచ్చలు ఉన్న ఆకులను కత్తిరించి, మొక్కలకు ఊతం కట్టి నేలకు తగలకుండా ఉంచండి మరియు నీటి తుంపర్లు పడకుండా మల్చింగ్ వేయండి. పైనుంచి నీరు పోయకుండా మొదలు వద్దనే పోయండి; మచ్చలు పెరిగితే స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("maize", "gray leaf spot"): {
+        "en": "Monitor lower leaves closely and improve field airflow by avoiding overcrowded planting and excess moisture. After harvest, clear or turn under infected crop residue, rotate with a non-cereal crop next season, and consult a local KVK before taking further action.",
+        "hi": "निचली पत्तियों की नियमित जांच करें और अधिक घनी बुवाई या अत्यधिक नमी से बचकर खेत में हवा का बहाव सुधारें। कटाई के बाद संक्रमित अवशेष हटाएं या मिट्टी में मिलाएं, अगले मौसम में गैर-अनाज फसल से फसल-चक्र अपनाएं और आगे की सलाह के लिए स्थानीय कृषि विज्ञान केंद्र से संपर्क करें।",
+        "te": "దిగువ ఆకులను గమనిస్తూ, ఎక్కువ దట్టంగా నాటకుండా మరియు అధిక తేమ లేకుండా పొలంలో గాలి ప్రసరణ మెరుగుపరచండి. కోత తర్వాత వ్యాధిగ్రస్త అవశేషాలను తొలగించి, వచ్చే సీజన్‌లో పప్పుధాన్యాలు వంటి వేరే పంటతో పంట మార్పిడి చేయండి; తదుపరి చర్యలకు స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("cotton", "bacterial blight"): {
+        "en": "Avoid walking or working in the field while cotton leaves are wet, as water splash and tools easily spread bacterial blight. Remove severely affected debris, plan for clean disease-free seed and crop rotation next season, and consult a local KVK to confirm management steps.",
+        "hi": "कपास की पत्तियां गीली होने पर खेत में काम करने से बचें क्योंकि पानी की छींटों और औजारों से यह जीवाणु रोग तेजी से फैलता है। गंभीर रूप से प्रभावित अवशेष हटाएं, अगले मौसम में रोग-मुक्त स्वच्छ बीज व फसल-चक्र अपनाएं और प्रबंधन की पुष्टि के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।",
+        "te": "పత్తి ఆకులు తడిగా ఉన్నప్పుడు పొలంలో పనిచేయకండి, ఎందుకంటే నీటి తుంపర్లు మరియు పనిముట్ల ద్వారా ఈ బ్యాక్టీరియా తెగులు వేగంగా వ్యాపిస్తుంది. తీవ్రంగా దెబ్బతిన్న అవశేషాలను తొలగించి, వచ్చే సీజన్‌లో శుభ్రమైన విత్తనాలు మరియు పంట మార్పిడి పాటించండి; తగిన సూచనలకు స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("potato", "late blight"): {
+        "en": "Remove and safely destroy heavily affected plants or foliage immediately so spores do not spread across the field. Stop overhead irrigation, keep drainage clear to lower humidity, and contact your local KVK urgently for verification and action.",
+        "hi": "अधिक प्रभावित पत्तियों या पौधों को तुरंत हटाकर सुरक्षित नष्ट करें ताकि रोग पूरे खेत में न फैले। ऊपर से सिंचाई बंद करें, जल निकासी सुधारकर नमी कम करें और जांच व तुरंत कार्रवाई के लिए स्थानीय कृषि विज्ञान केंद्र से संपर्क करें।",
+        "te": "తీవ్రంగా దెబ్బతిన్న ఆకులు లేదా మొక్కలను వెంటనే తొలగించి పొలం బయట సురక్షితంగా నాశనం చేయండి. పైనుంచి నీటిపారుదల ఆపి, నీరు నిల్వకుండా కాలువలు సరిచేసి, తక్షణ నిర్ధారణ కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("tomato", "late blight"): {
+        "en": "Remove and dispose of blighted foliage away from the field right away and stop overhead watering to keep leaves dry. Improve airflow with proper spacing, and consult your local KVK quickly because late blight spreads rapidly in cool, wet weather.",
+        "hi": "झुलसा प्रभावित पत्तियों को तुरंत खेत से दूर हटाकर नष्ट करें और पत्तियों को सूखा रखने के लिए ऊपर से पानी देना बंद करें। उचित दूरी रखकर हवा का बहाव बढ़ाएं और ठंडे-नम मौसम में तेजी से फैलने के कारण तुरंत स्थानीय कृषि विज्ञान केंद्र से सलाह लें।",
+        "te": "బ్లైట్ సోకిన ఆకులను వెంటనే పొలం బయట పారవేసి నాశనం చేయండి మరియు ఆకులు పొడిగా ఉండేలా పైనుంచి నీరు పోయడం ఆపండి. సరైన దూరంతో గాలి ప్రసరణ పెంచి, చల్లని తేమ వాతావరణంలో ఇది వేగంగా వ్యాపిస్తుంది కాబట్టి వెంటనే స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("wheat", "septoria leaf blotch"): {
+        "en": "Track whether spots are moving from lower leaves toward the upper leaves and avoid excess nitrogen that creates dense, humid growth. Manage infected straw residue after harvest, rotate with a non-wheat crop, and consult a local KVK if upper leaves show damage.",
+        "hi": "देखें कि धब्बे निचली पत्तियों से ऊपर की पत्तियों की ओर बढ़ रहे हैं या नहीं और अत्यधिक यूरिया से बचें जिससे घनी व नम वृद्धि होती है। कटाई के बाद संक्रमित भूसा/अवशेष का उचित प्रबंधन करें, फसल-चक्र अपनाएं और ऊपर की पत्तियां प्रभावित होने पर स्थानीय कृषि विज्ञान केंद्र से सलाह लें।",
+        "te": "మచ్చలు దిగువ ఆకుల నుంచి పై ఆకులకు వ్యాపిస్తున్నాయో లేదో గమనించి, అధిక నైట్రోజన్ ఎరువులను తగ్గించండి. కోత తర్వాత వ్యాధిగ్రస్త అవశేషాలను సరిగ్గా నిర్వహించి, వచ్చే సీజన్‌లో పంట మార్పిడి చేయండి; పై ఆకులు దెబ్బతింటే స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("tomato", "bacterial spot"): {
+        "en": "Avoid touching or pruning tomato plants while leaves are wet, since bacterial spot spreads easily on hands, tools, and water splash. Remove heavily spotted lower leaves, switch to base watering, and consult a local KVK to verify suitable protection.",
+        "hi": "पत्तियां गीली होने पर टमाटर के पौधों को छूने या छांटने से बचें क्योंकि यह जीवाणु रोग हाथों, औजारों और पानी की छींटों से फैलता है। अधिक धब्बेदार निचली पत्तियां हटाएं, जड़ के पास पानी दें और उचित सुरक्षा के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।",
+        "te": "ఆకులు తడిగా ఉన్నప్పుడు టమాటా మొక్కలను తాకకండి లేదా కత్తిరించకండి, ఎందుకంటే ఈ బ్యాక్టీరియా మచ్చలు చేతులు, పనిముట్లు మరియు నీటి తుంపర్ల ద్వారా వ్యాపిస్తాయి. తీవ్రమైన దిగువ ఆకులను తొలగించి, మొదలు వద్దనే నీరు పోసి, స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+}
+
+
+def _uncertain_symptom_check_hint(
+    disease_l: str,
+    language: Literal["en", "hi", "te"],
+) -> str:
+    if any(tok in disease_l for tok in ("mosaic", "virus", "curl", "tungro", "rosette", "yellow leaf")):
+        if language == "hi":
+            return "ध्यान से देखें कि नई पत्तियों पर हल्के-गहरे हरे या पीले चितकबरे धब्बे, मुड़ना, सिकुड़ना या नीचे सफेद मक्खी/माहू दिख रहे हैं या नहीं।"
+        if language == "te":
+            return "కొత్త ఆకులపై లేత ఆకుపచ్చ-పసుపు మచ్చల నమూనా, ఆకులు ముడుచుకోవడం, ఎదుగుదల తగ్గడం లేదా ఆకుల కింద తెల్లదోమ/పేనుబంక ఉన్నాయో గమనించండి."
+        return "Check new leaves for patchy light-and-dark green or yellow mottling, curling, stunted growth, or tiny whiteflies and aphids underneath."
+
+    if any(tok in disease_l for tok in ("bacteria", "canker", "xanthomonas")):
+        if language == "hi":
+            return "देखें कि पत्तियों पर पानी से भीगे जैसे धब्बे या पीला घेरा है या नहीं, और गीली पत्तियों को छूने से बचें।"
+        if language == "te":
+            return "ఆకులపై నీరు ఇమిడినట్లుండే మచ్చలు లేదా వాటి చుట్టూ పసుపు వలయం ఉందో గమనించండి మరియు తడి ఆకులను తాకకండి."
+        return "Check for water-soaked spots or yellow halos on leaves, and avoid handling wet foliage while observing."
+
+    if any(tok in disease_l for tok in ("mite", "thrip", "aphid", "borer", "jassid", "hopper", "caterpillar", "leaffolder", "pest")):
+        if language == "hi":
+            return "पत्तियों के निचले हिस्से पर बारीक जाले, बहुत छोटे कीड़े, सिल्वर लकीरें या खाए हुए छेद ध्यान से देखें।"
+        if language == "te":
+            return "ఆకుల కింది భాగంలో సన్నని గూళ్ళు, చిన్న పురుగులు, వెండి రంగు గీతలు లేదా కొరికిన రంధ్రాలు ఉన్నాయో గమనించండి."
+        return "Inspect leaf undersides closely for fine webbing, tiny insects, silvery streaks, or feeding holes."
+
+    if any(tok in disease_l for tok in ("blight", "spot", "rust", "mildew", "scab", "anthracnose", "blotch", "mold")):
+        if language == "hi":
+            return "देखें कि धब्बे निचली पुरानी पत्तियों से ऊपर फैल रहे हैं या नहीं, और उन पर गोल छल्ले, पाउडर या जंग जैसे उभार हैं या नहीं।"
+        if language == "te":
+            return "మచ్చలు దిగువ పాత ఆకుల నుంచి పైకి వ్యాపిస్తున్నాయో, అలాగే వలయాకార మచ్చలు, తెల్ల పొడి లేదా తుప్పు వంటి పొక్కులు ఉన్నాయో గమనించండి."
+        return "Check whether spots are spreading upward from lower older leaves, and note any concentric rings, powdery coating, or rusty raised marks."
+
+    if language == "hi":
+        return "तुलना करें कि लक्षण निचली पुरानी पत्तियों पर हैं या नई ऊपरी पत्तियों पर, और कितने पौधों में एक जैसा बदलाव दिख रहा है।"
+    if language == "te":
+        return "లక్షణాలు దిగువ పాత ఆకులపై ఉన్నాయా లేక కొత్త పై ఆకులపై ఉన్నాయా, మరియు ఎన్ని మొక్కల్లో కనిపిస్తున్నాయో గమనించండి."
+    return "Note whether changes appear mainly on older lower leaves or new upper growth, and how many plants are affected."
+
+
+_SPECIFIC_QUICK_RECOMMENDATIONS: dict[tuple[str, str], dict[str, str]] = {
+    ("potato", "early blight"): {
+        "en": "Remove spotted lower potato leaves and water only at the soil base.",
+        "hi": "आलू की धब्बेदार निचली पत्तियां हटाएं और पानी केवल जड़ के पास दें।",
+        "te": "మచ్చలున్న బంగాళాదుంప దిగువ ఆకులను తొలగించి, మొదలు వద్దనే నీరు పోయండి.",
+    },
+    ("tomato", "early blight"): {
+        "en": "Prune affected lower tomato leaves, stake plants, and avoid wetting foliage.",
+        "hi": "टमाटर की प्रभावित निचली पत्तियां छांटें, सहारा दें और पत्तियों को सूखा रखें।",
+        "te": "దెబ్బతిన్న టమాటా దిగువ ఆకులను కత్తిరించి, ఊతం కట్టి ఆకులను పొడిగా ఉంచండి.",
+    },
+    ("maize", "gray leaf spot"): {
+        "en": "Improve airflow around maize rows and clear infected residue after harvest.",
+        "hi": "मक्के की कतारों में हवा का बहाव सुधारें और कटाई के बाद संक्रमित अवशेष हटाएं।",
+        "te": "మొక్కజొన్న వరుసల్లో గాలి ప్రసరణ పెంచి, కోత తర్వాత దెబ్బతిన్న అవశేషాలను తొలగించండి.",
+    },
+    ("cotton", "bacterial blight"): {
+        "en": "Avoid working in wet cotton fields and clean tools to stop bacterial spread.",
+        "hi": "गीले कपास के खेत में काम करने से बचें और रोग फैलाव रोकने को औजार साफ रखें।",
+        "te": "పత్తి ఆకులు తడిగా ఉన్నప్పుడు పనిచేయకండి మరియు వ్యాప్తి ఆపడానికి పనిముట్లు శుభ్రం చేయండి.",
+    },
+    ("potato", "late blight"): {
+        "en": "Remove heavily blighted potato foliage immediately and contact your local KVK.",
+        "hi": "अधिक झुलसी आलू की पत्तियां तुरंत हटाएं और स्थानीय कृषि विज्ञान केंद्र से संपर्क करें।",
+        "te": "తీవ్రంగా దెబ్బతిన్న బంగాళాదుంప ఆకులను వెంటనే తొలగించి స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("tomato", "late blight"): {
+        "en": "Remove blighted tomato leaves right away, stop overhead watering, and alert your KVK.",
+        "hi": "झुलसी टमाटर पत्तियां तुरंत हटाएं, ऊपर से पानी रोकें और कृषि विज्ञान केंद्र को दिखाएं।",
+        "te": "బ్లైట్ సోకిన టమాటా ఆకులను వెంటనే తొలగించి, పైనుంచి నీరు ఆపి కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి.",
+    },
+    ("wheat", "septoria leaf blotch"): {
+        "en": "Monitor whether spots move onto upper wheat leaves and avoid excess nitrogen.",
+        "hi": "देखें कि धब्बे गेहूं की ऊपरी पत्तियों तक फैल रहे हैं या नहीं और अधिक यूरिया से बचें।",
+        "te": "మచ్చలు గోధుమ పై ఆకులకు వ్యాపిస్తున్నాయో గమనించి అధిక నైట్రోజన్ తగ్గించండి.",
+    },
+    ("tomato", "bacterial spot"): {
+        "en": "Do not prune wet tomato plants; remove heavily spotted lower leaves carefully.",
+        "hi": "गीले टमाटर के पौधे न छांटें; अधिक धब्बेदार निचली पत्तियां सावधानी से हटाएं।",
+        "te": "తడి టమాటా మొక్కలను కత్తిరించకండి; తీవ్రమైన దిగువ ఆకులను జాగ్రత్తగా తొలగించండి.",
+    },
+}
+
+
+def _build_quick_recommendation(
+    crop_name: Optional[str],
+    disease_name: Optional[str],
+    status: str,
+    language: Literal["en", "hi", "te"],
+) -> str:
+    crop_clean = (crop_name or "").strip()
+    disease_clean = (disease_name or "").strip()
+    crop_l = crop_clean.lower()
+    disease_l = disease_clean.lower()
+
+    if status == "healthy_detected":
+        if language == "hi":
+            return f"नियमित रूप से {crop_clean or 'फसल'} की पत्तियां जांचें और जड़ के पास संतुलित सिंचाई जारी रखें।"
+        if language == "te":
+            return f"{crop_clean or 'పంట'} ఆకులను తరచుగా పరిశీలించి మొదలు వద్ద సమతుల్యంగా నీరు పోయండి."
+        return f"Keep checking {crop_clean or 'your crop'} leaves regularly and maintain balanced soil-level watering."
+
+    if status == "plant_identification_uncertain":
+        if language == "hi":
+            return "दिन की रोशनी में पत्ती की साफ, नजदीकी फोटो दोबारा अपलोड करें।"
+        if language == "te":
+            return "పగటి వెలుతురులో ఆకు యొక్క స్పష్టమైన దగ్గరి ఫోటోను మళ్ళీ అప్‌లోడ్ చేయండి."
+        return "Retake a sharp, well-lit close-up photo of the leaf in natural daylight."
+
+    if status == "unsupported_crop":
+        if language == "hi":
+            return f"{crop_clean or 'इस फसल'} की जांच के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।"
+        if language == "te":
+            return f"{crop_clean or 'ఈ పంట'} పరీక్ష కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return f"Consult your local KVK for guidance specific to {crop_clean or 'this crop'}."
+
+    if status == "uncertain_disease":
+        if any(tok in disease_l for tok in ("mosaic", "virus", "curl", "tungro", "rosette")):
+            if language == "hi":
+                return "नई पत्तियों के धब्बे जांचें और दिन की रोशनी में पत्ती के दोनों तरफ की साफ फोटो लें।"
+            if language == "te":
+                return "కొత్త ఆకులపై మచ్చలను గమనించి, పగటి వెలుతురులో ఆకు రెండు వైపులా స్పష్టమైన ఫోటో తీయండి."
+            return "Inspect new leaves for mottling and retake a sharp daylight photo of both leaf sides."
+        if language == "hi":
+            return "प्रभावित पत्ती के ऊपर व नीचे की साफ फोटो दोबारा लें और बिना पुष्टि स्प्रे न करें।"
+        if language == "te":
+            return "దెబ్బతిన్న ఆకు పైభాగం, కింది భాగాన్ని స్పష్టంగా ఫోటో తీసి, నిర్ధారణ లేకుండా మందు వాడకండి."
+        return "Retake a sharp daylight close-up of both leaf sides before applying any treatment."
+
+    # Confirmed disease ('detected')
+    exact = _SPECIFIC_QUICK_RECOMMENDATIONS.get((crop_l, disease_l))
+    if exact is None:
+        for (k_crop, k_dis), entry in _SPECIFIC_QUICK_RECOMMENDATIONS.items():
+            if crop_l == k_crop and k_dis in disease_l:
+                exact = entry
+                break
+    if exact is not None:
+        return exact[language]
+
+    if any(tok in disease_l for tok in ("bacteria", "canker", "xanthomonas")):
+        if language == "hi":
+            return "गीली पत्तियों के बीच काम करने से बचें और औजार साफ रखें।"
+        if language == "te":
+            return "తడి ఆకుల మధ్య పనిచేయకండి మరియు పనిముట్లను శుభ్రంగా ఉంచండి."
+        return "Avoid working among wet plants and disinfect tools to limit bacterial spread."
+
+    if any(tok in disease_l for tok in ("virus", "mosaic", "curl", "tungro", "rosette", "yellow leaf")):
+        if language == "hi":
+            return "कीट वाहकों की जांच करें और स्वस्थ पौधों को छूने से पहले हाथ साफ रखें।"
+        if language == "te":
+            return "రసం పీల్చే పురుగులను గమనించి, ఇతర మొక్కలను తాకే ముందు చేతులు శుభ్రం చేసుకోండి."
+        return "Check for insect vectors and clean hands before touching healthy plants."
+
+    if any(tok in disease_l for tok in ("mite", "thrip", "aphid", "borer", "jassid", "hopper", "caterpillar", "leaffolder", "pest")):
+        if language == "hi":
+            return "पत्तियों के नीचे कीटों की जांच करें और पहले गैर-रासायनिक नियंत्रण अपनाएं।"
+        if language == "te":
+            return "ఆకుల కింద పురుగులను పరిశీలించి ముందుగా సహజ నివారణ పద్ధతులను పాటించండి."
+        return "Inspect leaf undersides for pests and start with safe non-chemical control."
+
+    if language == "hi":
+        return f"प्रभावित {crop_clean or 'पौधे की'} पत्तियां हटाएं और पानी केवल जड़ के पास दें।"
+    if language == "te":
+        return f"దెబ్బతిన్న {crop_clean or 'మొక్క'} ఆకులను తొలగించి మొదలు వద్దనే నీరు పోయండి."
+    return f"Remove affected {crop_clean or 'plant'} leaves and water at the soil base to keep foliage dry."
+
+
+def _deterministic_concise_suggestion(
+    crop_name: Optional[str],
+    disease_name: Optional[str],
+    status: str,
+    language: Literal["en", "hi", "te"],
+    confidence: Optional[float] = None,
+) -> str:
+    crop_clean = (crop_name or "").strip()
+    disease_clean = (disease_name or "").strip()
+    crop_l = crop_clean.lower()
+    disease_l = disease_clean.lower()
+
+    if status == "healthy_detected":
+        if crop_l == "tomato":
+            if language == "hi":
+                return "टमाटर की पत्तियों के निचले हिस्से की नियमित जांच करें, मिट्टी के पास संतुलित सिंचाई दें और निचली पीली पत्तियां साफ रखें।"
+            if language == "te":
+                return "టమాటా ఆకుల కింది భాగాన్ని తరచుగా పరిశీలించండి, నేల వద్ద సమతుల్యంగా నీరు పోయండి మరియు ఎండిన దిగువ ఆకులను శుభ్రం చేయండి."
+            return "Inspect undersides of tomato leaves regularly, water evenly at the soil base, and keep lower foliage clean and well-spaced."
+        if language == "hi":
+            return f"नियमित रूप से {crop_clean or 'फसल'} की पत्तियों की निगरानी करें, संतुलित सिंचाई बनाए रखें और खेत में जल निकासी साफ रखें।"
+        if language == "te":
+            return f"{crop_clean or 'పంట'} ఆకులను క్రమం తప్పకుండా పరిశీలిస్తూ, సమతుల్య నీటిపారుదల మరియు మంచి నీటి పారుదల కొనసాగించండి."
+        return f"Keep monitoring {crop_clean or 'your crop'} foliage regularly, maintain balanced soil-level watering, and keep drainage clear."
+
+    if status == "plant_identification_uncertain":
+        if language == "hi":
+            return "पौधे की स्पष्ट पहचान नहीं हो सकी। कृपया अच्छी रोशनी में पत्ती की साफ फोटो दोबारा अपलोड करें या स्थानीय कृषि विज्ञान केंद्र से सलाह लें।"
+        if language == "te":
+            return "మొక్క స్పష్టంగా గుర్తించబడలేదు. దయచేసి మంచి వెలుతురులో ఆకు యొక్క స్పష్టమైన ఫోటోను మళ్ళీ అప్‌లోడ్ చేయండి లేదా స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return "Plant could not be identified clearly. Upload a sharper, well-lit close-up of the leaf or consult a local KVK."
+
+    if status == "unsupported_crop":
+        if language == "hi":
+            return f"{crop_clean or 'यह फसल'} अभी रोग जांच के लिए समर्थित नहीं है। सटीक जांच और सलाह के लिए स्थानीय कृषि विज्ञान केंद्र से संपर्क करें।"
+        if language == "te":
+            return f"{crop_clean or 'ఈ పంట'} ప్రస్తుతం తెగులు గుర్తింపుకు మద్దతు లేదు. ఖచ్చితమైన పరీక్ష మరియు సలహా కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return f"{crop_clean or 'This crop'} is not currently supported for disease detection. Consult your local KVK for diagnosis and advice."
+
+    if status == "uncertain_disease":
+        crop_label = crop_clean or (
+            "पौधे" if language == "hi" else ("మొక్క" if language == "te" else "crop")
+        )
+        conf_note_en = f" ({round(confidence * 100)}% visual score)" if confidence is not None else ""
+        conf_note_hi = f" ({round(confidence * 100)}% अनुमानित दृश्य स्कोर)" if confidence is not None else ""
+        conf_note_te = f" ({round(confidence * 100)}% ప్రాథమిక దృశ్య స్కోరు)" if confidence is not None else ""
+        hint = _uncertain_symptom_check_hint(disease_l, language)
+        if language == "hi":
+            poss = f"संभावित संकेत '{disease_clean}'{conf_note_hi} जैसा लग रहा है, लेकिन " if disease_clean else ""
+            return (
+                f"यह जांच अभी अनिश्चित है — {poss}रोग की पुष्टि नहीं हुई है, क्योंकि फोटो से समान लक्षणों में अंतर साफ नहीं दिखा। "
+                f"{hint} बेहतर जांच के लिए दिन की प्राकृतिक रोशनी में प्रभावित पत्ती के ऊपर और नीचे की साफ, नजदीकी फोटो दोबारा लें। "
+                f"तब तक ऊपर से पानी देने से बचें, हाथ व औजार साफ रखें, बिना पुष्टि के कोई रासायनिक स्प्रे न करें और स्थानीय कृषि विज्ञान केंद्र से जांच करवाएं।"
+            )
+        if language == "te":
+            poss = f"'{disease_clean}'{conf_note_te} వంటి సంకేతం కనిపించినప్పటికీ, " if disease_clean else ""
+            return (
+                f"ఈ ప్రాథమిక పరిశీలన అనిశ్చితంగా ఉంది — {poss}తెగులు నిర్ధారణ కాలేదు, ఎందుకంటే ఫోటో ఆధారంగా ఒకే రకమైన లక్షణాల మధ్య స్పష్టమైన తేడా కనిపించలేదు. "
+                f"{hint} స్పష్టమైన ఫలితం కోసం పగటి వెలుతురులో దెబ్బతిన్న ఆకు పైభాగం మరియు కింది భాగాన్ని దగ్గరగా, మసక లేకుండా మళ్ళీ ఫోటో తీసి అప్‌లోడ్ చేయండి. "
+                f"ఈ లోపు ఆకులపై నుంచి నీరు పోయకండి, చేతులు మరియు పనిముట్లు శుభ్రంగా ఉంచండి, నిర్ధారణ లేకుండా మందులు వాడకండి మరియు స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+            )
+        poss = f"it resembles '{disease_clean}'{conf_note_en}, but " if disease_clean else ""
+        return (
+            f"This screening is uncertain — {poss}no disease is confirmed because similar leaf issues look alike in a single photo. "
+            f"{hint} For a clearer check, retake a sharp, well-lit close-up photo in natural daylight showing both upper and lower leaf surfaces. "
+            f"In the meantime, water at the soil base, keep hands and tools clean, avoid applying any pesticide without confirmation, and consult your local KVK or agricultural officer before treatment."
+        )
+
+    # 1. Exact crop + disease curated safe guidance
+    exact = _SPECIFIC_FALLBACK_GUIDANCE.get((crop_l, disease_l))
+    if exact is None:
+        for (k_crop, k_dis), entry in _SPECIFIC_FALLBACK_GUIDANCE.items():
+            if crop_l == k_crop and k_dis in disease_l:
+                exact = entry
+                break
+    if exact is not None:
+        return exact[language]
+
+    # 2. Pathogen-class specific fallback (never generic boilerplate)
+    if any(tok in disease_l for tok in ("bacteria", "canker", "xanthomonas")):
+        if language == "hi":
+            return "पत्तियां गीली होने पर खेत में काम करने और औजारों से रोग फैलने से बचें। संक्रमित अवशेष हटाएं, स्वच्छ बीज व फसल-चक्र अपनाएं और पुष्टि के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।"
+        if language == "te":
+            return "ఆకులు తడిగా ఉన్నప్పుడు పొలంలో పనిచేయడం మరియు పనిముట్ల ద్వారా వ్యాప్తి కలగకుండా జాగ్రత్త పడండి. దెబ్బతిన్న అవశేషాలను తొలగించి, శుభ్రమైన విత్తనాలు వాడి, స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return "Avoid working among wet plants and clean tools to reduce bacterial spread. Remove infected debris, plan for clean seed and crop rotation, and consult a local KVK to confirm management."
+
+    if any(tok in disease_l for tok in ("virus", "mosaic", "curl", "tungro", "rosette", "yellow leaf")):
+        if language == "hi":
+            return "वायरस जैसे लक्षणों वाले पौधों पर कीट वाहकों की जांच करें और यदि वे सीमित हों तो गंभीर रूप से प्रभावित पौधों को अलग हटा दें। स्वस्थ पौधों को छूने से पहले हाथ धोएं और स्थानीय कृषि विज्ञान केंद्र से पुष्टि कराएं।"
+        if language == "te":
+            return "వైరస్ వంటి లక్షణాలు ఉన్న మొక్కలపై రసం పీల్చే పురుగులను గమనించి, తీవ్రంగా దెబ్బతిన్న మొక్కలను జాగ్రత్తగా తొలగించండి. ఇతర మొక్కలను తాకే ముందు చేతులు కడుక్కుని, స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return "Inspect for insect vectors around affected plants and carefully rogue out severely infected plants if limited. Clean hands before handling healthy plants and confirm with a local KVK."
+
+    if any(tok in disease_l for tok in ("mite", "thrip", "aphid", "borer", "jassid", "hopper", "caterpillar", "leaffolder", "pest")):
+        if language == "hi":
+            return "पत्तियों के निचले हिस्से पर कीटों की संख्या की जांच करें और पहले यांत्रिक या जैविक नियंत्रण व खेत की सफाई पर ध्यान दें। यदि नुकसान बढ़ रहा हो तो स्थानीय कृषि विज्ञान केंद्र से सुरक्षित उपचार पूछें।"
+        if language == "te":
+            return "ఆకుల కింది భాగంలో పురుగుల సంఖ్యను పరిశీలించి, ముందుగా పొలం పరిశుభ్రత మరియు యాంత్రిక/జీవ పద్ధతులకు ప్రాధాన్యత ఇవ్వండి. నష్టం పెరుగుతుంటే సురక్షిత నివారణ కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+        return "Check leaf undersides for pest activity and prioritize field sanitation and gentle non-chemical control first. Consult a local KVK for safe targeted options if damage is increasing."
+
+    if language == "hi":
+        return f"प्रभावित {crop_clean or 'पौधे की'} पत्तियों को सावधानी से हटाकर खेत साफ रखें और पानी सीधे जड़ के पास दें। हवा का बहाव बनाए रखें, फसल-चक्र अपनाएं और आगे की कार्रवाई के लिए स्थानीय कृषि विज्ञान केंद्र से सलाह लें।"
+    if language == "te":
+        return f"దెబ్బతిన్న {crop_clean or 'మొక్క'} ఆకులను జాగ్రత్తగా తొలగించి, ఆకులు తడవకుండా మొదలు వద్దనే నీరు పోయండి. గాలి ప్రసరణ మెరుగుపరిచి, పంట మార్పిడి పాటిస్తూ, తదుపరి సూచనల కోసం స్థానిక కృషి విజ్ఞాన కేంద్రాన్ని సంప్రదించండి."
+    return f"Carefully remove affected {crop_clean or 'plant'} leaves, keep foliage dry by watering at the base, and maintain good spacing for airflow. Rotate crops next season and consult a local KVK before applying any treatment."
+
+
 class DiseaseDetectionService:
     """
     Two-stage plant-conditioned disease and pest analysis service:
@@ -575,6 +893,105 @@ class DiseaseDetectionService:
             ai_model=ai_model,
         )
 
+    async def _generate_concise_suggestion(
+        self,
+        *,
+        crop_name: Optional[str],
+        disease_name: Optional[str],
+        status: str,
+        language: Literal["en", "hi", "te"],
+        confidence: Optional[float],
+        explain_with_ai: bool,
+    ) -> tuple[str, bool, Optional[str]]:
+        fallback = _deterministic_concise_suggestion(
+            crop_name, disease_name, status, language, confidence=confidence
+        )
+        if not explain_with_ai or self.chat_service is None or status not in {"detected", "healthy_detected", "uncertain_disease"}:
+            return fallback, False, None
+
+        lang_map = {
+            "en": "simple, clear English (no Hindi or Telugu words)",
+            "hi": "simple, natural Hindi using ONLY Devanagari script (do NOT mix English words; write कृषि विज्ञान केंद्र instead of KVK)",
+            "te": "simple, natural Telugu using ONLY Telugu script (do NOT mix English words; write కృషి విజ్ఞాన కేంద్రం instead of KVK)",
+        }
+        target_lang = lang_map.get(language, lang_map["en"])
+        if status == "uncertain_disease":
+            conf_pct = f"{round(confidence * 100)}%" if confidence is not None else "low"
+            cond_line = (
+                f"Low-confidence visual cue (NOT confirmed): {disease_name} ({conf_pct} score)."
+                if disease_name
+                else f"Low-confidence visual result (NOT confirmed, {conf_pct} score)."
+            )
+            prompt = (
+                f"Crop: {crop_name}\n"
+                f"{cond_line}\n"
+                f"Language: {target_lang}.\n\n"
+                f"Write 3 to 4 short, warm, farmer-friendly plain-text sentences for this UNCERTAIN screening:\n"
+                f"1. Clearly say the result is uncertain and NOT a confirmed diagnosis because similar leaf issues look alike.\n"
+                f"2. Tell the farmer what specific leaf symptoms to inspect on {crop_name} relevant to '{disease_name or 'leaf stress'}' (do not claim it is confirmed).\n"
+                f"3. Suggest taking a sharper close-up photo in natural daylight (upper and lower leaf surfaces).\n"
+                f"4. Give safe general care precautions (soil-level watering, clean hands/tools, no chemical spray before verification) and advise consulting a local agricultural expert / KVK before any treatment.\n\n"
+                f"Strict rules:\n"
+                f"- NEVER present {disease_name or 'any disease'} as confirmed.\n"
+                f"- NEVER recommend any pesticide, fungicide, chemical name, dosage, or spray schedule.\n"
+                f"- Be anatomically accurate for {crop_name}.\n"
+                f"- Write strictly in the requested language with NO English words mixed into Hindi/Telugu.\n"
+                f"- Plain text only (no bullets, no numbering, no markdown, no preamble)."
+            )
+            max_chars = 780
+        elif status == "healthy_detected":
+            prompt = (
+                f"Crop: {crop_name}\n"
+                f"Screening result: Healthy leaf (preliminary visual check).\n"
+                f"Language: {target_lang}.\n\n"
+                f"Write 1 to 2 short, practical sentences specifically for keeping {crop_name} healthy "
+                f"(what to inspect regularly, proper watering style for {crop_name}, and one simple preventive habit).\n"
+                f"Rules:\n"
+                f"- Do NOT mention any disease treatment since the plant appears healthy.\n"
+                f"- Write strictly in the requested language with NO English words mixed into Hindi/Telugu.\n"
+                f"- Plain text only (no bullets, no markdown, no headings, no preamble).\n"
+                f"- Never invent fertilizer/chemical dosages or citations."
+            )
+            max_chars = 600
+        else:
+            conf_pct = f"{round(confidence * 100)}%" if confidence is not None else "moderate"
+            low_conf_note = (
+                " Because confidence is below 75%, advise confirming the diagnosis with a local agricultural expert before acting strongly."
+                if confidence is not None and confidence < 0.75
+                else " Remind the farmer to consult a local agricultural expert before applying any chemical treatment or if it spreads."
+            )
+            prompt = (
+                f"Crop: {crop_name}\n"
+                f"Possible condition: {disease_name} (preliminary visual confidence: {conf_pct}; NOT lab-confirmed).\n"
+                f"Language: {target_lang}.\n\n"
+                f"Write EXACTLY 2 short, practical, actionable sentences specifically for {disease_name} on {crop_name}:\n"
+                f"- Sentence 1: The most important immediate step the farmer should take next for THIS exact crop and condition.\n"
+                f"- Sentence 2: One key preventive practice specific to how {disease_name} spreads or persists in {crop_name}.{low_conf_note}\n\n"
+                f"Strict rules:\n"
+                f"- Be anatomically accurate for {crop_name} (for example, do NOT mention fruits on potato, maize, cotton, wheat, or sugarcane).\n"
+                f"- Do NOT give generic advice unrelated to {disease_name} on {crop_name}.\n"
+                f"- Do NOT just repeat the disease name without actionable steps.\n"
+                f"- Do NOT invent symptoms, disease causes, pesticide brand names, chemical names, dosages, or application schedules.\n"
+                f"- Do NOT recommend frequent watering schedules like 'twice a day'.\n"
+                f"- Write strictly in the requested language with NO English words mixed into Hindi/Telugu.\n"
+                f"- Plain text only (no bullets, no numbering, no markdown, no headings, no preamble)."
+            )
+            max_chars = 600
+        try:
+            # concise=False prevents groq_service from wrapping the prompt in a conflicting chat template.
+            res = await self.chat_service.generate_chat_reply(
+                message=prompt,
+                language=language,
+                max_completion_tokens=1024 if status == "uncertain_disease" else 750,
+                concise=False,
+            )
+            cleaned = " ".join((res.reply or "").split()).strip()
+            if cleaned and len(cleaned) <= max_chars:
+                return cleaned, True, res.model
+        except GroqServiceError as exc:
+            logger.warning("Groq concise suggestion fallback (%s): %s", exc.error_code, exc.message)
+        return fallback, False, None
+
     async def detect_disease(
         self,
         file: UploadFile,
@@ -605,6 +1022,7 @@ class DiseaseDetectionService:
             additional_files=additional_files,
         )
         disease_model_info = self.disease_classifier.get_model_info()
+        is_lightweight_pipeline = bool(getattr(self.disease_classifier, "is_lightweight", False))
         identified_crop = (
             plant_result.predicted_plant.plant_name
             if plant_result.predicted_plant is not None
@@ -613,8 +1031,12 @@ class DiseaseDetectionService:
         crop_identification_source: Literal["bioclip", "farmer_confirmed"] = "bioclip"
         bioclip_verified = bool(plant_result.ready_for_disease_detection and identified_crop is not None)
 
-        # Weather lookup is strictly optional & non-blocking
-        weather = await self._safe_get_weather(latitude, longitude, location_name)
+        # Skip optional external weather fetch in lightweight mode to minimize latency & memory.
+        weather = (
+            WeatherSnapshot(available=False, status="unavailable", message="Skipped in lightweight mode.")
+            if is_lightweight_pipeline
+            else await self._safe_get_weather(latitude, longitude, location_name)
+        )
 
         # 3. Strict safety gate unless farmer explicitly confirmed crop for assisted screening
         if not plant_result.ready_for_disease_detection or identified_crop is None:
@@ -637,6 +1059,9 @@ class DiseaseDetectionService:
             if normalized_confirmed is None:
                 registry = disease_model_info.crop_support_registry or {}
                 inferred_tier = registry.get(identified_crop, "unverified") if identified_crop else "unverified"
+                suggestion_txt = _deterministic_concise_suggestion(
+                    identified_crop, None, "plant_identification_uncertain", language
+                )
                 return DiseaseDetectResponse(
                     success=True,
                     status="plant_identification_uncertain",
@@ -663,10 +1088,11 @@ class DiseaseDetectionService:
                     model_info=disease_model_info,
                     weather=weather,
                     agricultural_guidance=None,
-                    message=(
-                        "Disease detection was skipped because BioCLIP plant species identification "
-                        "did not pass uncertainty gates. Please upload a clearer plant photograph."
+                    quick_recommendation=_build_quick_recommendation(
+                        identified_crop, None, "plant_identification_uncertain", language
                     ),
+                    concise_suggestion=suggestion_txt,
+                    message=suggestion_txt,
                 )
 
             identified_crop = normalized_confirmed
@@ -675,7 +1101,8 @@ class DiseaseDetectionService:
 
         # 4. Lazily load and require loaded disease classifier weights
         if not self.disease_classifier.is_loaded:
-            if not is_low_memory_mode() and disease_model_info.load_error is None:
+            can_load_in_current_mode = (not is_low_memory_mode()) or is_lightweight_pipeline
+            if can_load_in_current_mode and disease_model_info.load_error is None:
                 self.disease_classifier.load()
                 disease_model_info = self.disease_classifier.get_model_info()
 
@@ -684,9 +1111,9 @@ class DiseaseDetectionService:
                 message=(
                     disease_model_info.load_error
                     or (
-                        "Disease classification model (EfficientNet-B0) is temporarily disabled in "
-                        "low-memory mode (LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
-                        if is_low_memory_mode()
+                        "Heavy disease classification model (EfficientNet-B0) is disabled in "
+                        "low-memory mode (LOW_MEMORY_MODE=true). Use the lightweight MobileNetV3-Small ONNX model."
+                        if is_low_memory_mode() and not is_lightweight_pipeline
                         else "Disease classifier weights are not loaded."
                     )
                 ),
@@ -696,13 +1123,13 @@ class DiseaseDetectionService:
                 identified_crop=identified_crop,
             )
 
-        # Free BioCLIP before EfficientNet-B0 inference ONLY for trained crops; keep it loaded
-        # for unsupported crops so zero-shot symptom cues never trigger a costly reload.
+        # Free heavy BioCLIP before EfficientNet-B0 inference ONLY for trained crops;
+        # lightweight ONNX sessions stay warm (only ~3.7 MB) to avoid reload overhead.
         resolve_fn = getattr(self.disease_classifier, "resolve_supported_crop", None)
         is_trained_crop = (
             resolve_fn(identified_crop) is not None if callable(resolve_fn) else True
         )
-        if is_trained_crop:
+        if is_trained_crop and not is_lightweight_pipeline:
             plant_clf = getattr(self.plant_identification_service, "classifier", None)
             unload_plant_fn = getattr(plant_clf, "unload", None)
             if callable(unload_plant_fn) and getattr(plant_clf, "is_loaded", False):
@@ -715,7 +1142,7 @@ class DiseaseDetectionService:
                 crop_name=identified_crop,
                 top_k=3,
             )
-        except UnsupportedCropForDiseaseError:
+        except (UnsupportedCropForDiseaseError, LightweightUnsupportedCropError):
             symptom_cues: list[ZeroShotSymptomCue] = []
             plant_clf = getattr(self.plant_identification_service, "classifier", None)
             predict_cues_fn = getattr(plant_clf, "predict_symptom_cues", None)
@@ -735,27 +1162,45 @@ class DiseaseDetectionService:
                 except Exception as exc:
                     logger.warning("BioCLIP zero-shot symptom screening fallback: %s", type(exc).__name__)
 
+            concise_unsup = _deterministic_concise_suggestion(
+                identified_crop, None, "unsupported_crop", language
+            )
             guidance = (
-                await self._retrieve_crop_guidance(
-                    crop_name=identified_crop,
-                    support_tier="unsupported",
-                    disease_name=None,
-                    status="unsupported_crop",
+                DiseaseGuidanceSummary(
+                    summary=concise_unsup,
                     language=language,
-                    explain_with_ai=explain_with_ai,
-                    plant_result=plant_result,
-                    top=None,
-                    alternatives=[],
-                    margin=None,
-                    is_ood=False,
-                    uncertainty_reasons=["crop_not_supported_by_disease_model"],
-                    weather=weather,
-                    crop_identification_source=crop_identification_source,
-                    symptom_cues=symptom_cues,
-                    observed_symptoms=cleaned_symptoms,
+                    rag_grounded=False,
+                    insufficient_evidence=False,
+                    knowledge_base_status="disabled",
+                    structured_sections=None,
+                    sources=[],
+                    retrieved_excerpts=[],
+                    ai_explanation_used=False,
+                    ai_model=None,
                 )
-                if include_guidance
-                else None
+                if is_lightweight_pipeline and include_guidance
+                else (
+                    await self._retrieve_crop_guidance(
+                        crop_name=identified_crop,
+                        support_tier="unsupported",
+                        disease_name=None,
+                        status="unsupported_crop",
+                        language=language,
+                        explain_with_ai=explain_with_ai,
+                        plant_result=plant_result,
+                        top=None,
+                        alternatives=[],
+                        margin=None,
+                        is_ood=False,
+                        uncertainty_reasons=["crop_not_supported_by_disease_model"],
+                        weather=weather,
+                        crop_identification_source=crop_identification_source,
+                        symptom_cues=symptom_cues,
+                        observed_symptoms=cleaned_symptoms,
+                    )
+                    if include_guidance
+                    else None
+                )
             )
             supported_str = ", ".join(self.disease_classifier.supported_crops) or "none"
             top_cue_note = (
@@ -793,9 +1238,17 @@ class DiseaseDetectionService:
                 model_info=disease_model_info,
                 weather=weather,
                 agricultural_guidance=guidance,
+                quick_recommendation=_build_quick_recommendation(
+                    identified_crop, None, "unsupported_crop", language
+                ),
+                concise_suggestion=concise_unsup,
                 message=(
-                    f"Zero-Shot Visual Screening Advisory generated for {identified_crop} "
-                    f"({'farmer-confirmed' if not bioclip_verified else 'BioCLIP-identified'}).{top_cue_note}"
+                    f"Unsupported crop ({identified_crop}): {concise_unsup}"
+                    if is_lightweight_pipeline
+                    else (
+                        f"Zero-Shot Visual Screening Advisory generated for {identified_crop} "
+                        f"({'farmer-confirmed' if not bioclip_verified else 'BioCLIP-identified'}).{top_cue_note}"
+                    )
                 ),
             )
 
@@ -862,26 +1315,66 @@ class DiseaseDetectionService:
                 f"'{top.disease_name}' (unconfirmed visual model prediction).{tier_note}{assisted_note}"
             )
 
-        guidance = (
-            await self._retrieve_crop_guidance(
+        if is_lightweight_pipeline:
+            concise_txt, ai_used_lw, ai_model_lw = await self._generate_concise_suggestion(
                 crop_name=identified_crop,
-                support_tier=support_tier,
                 disease_name=top.disease_name if final_status in {"detected", "uncertain_disease"} else None,
                 status=final_status,
                 language=language,
+                confidence=top.confidence if final_status in {"detected", "uncertain_disease"} else None,
                 explain_with_ai=explain_with_ai,
-                plant_result=plant_result,
-                top=top,
-                alternatives=alts,
-                margin=margin,
-                is_ood=cls_output.is_out_of_distribution,
-                uncertainty_reasons=uncertainty_reasons,
-                weather=weather,
-                crop_identification_source=crop_identification_source,
-                observed_symptoms=cleaned_symptoms,
             )
-            if include_guidance
-            else None
+            guidance = (
+                DiseaseGuidanceSummary(
+                    summary=concise_txt,
+                    language=language,
+                    rag_grounded=False,
+                    insufficient_evidence=False,
+                    knowledge_base_status="disabled",
+                    structured_sections=None,
+                    sources=[],
+                    retrieved_excerpts=[],
+                    ai_explanation_used=ai_used_lw,
+                    ai_model=ai_model_lw,
+                )
+                if include_guidance
+                else None
+            )
+        else:
+            concise_txt = _deterministic_concise_suggestion(
+                identified_crop,
+                top.disease_name if final_status in {"detected", "uncertain_disease"} else None,
+                final_status,
+                language,
+                confidence=top.confidence if final_status in {"detected", "uncertain_disease"} else None,
+            )
+            guidance = (
+                await self._retrieve_crop_guidance(
+                    crop_name=identified_crop,
+                    support_tier=support_tier,
+                    disease_name=top.disease_name if final_status in {"detected", "uncertain_disease"} else None,
+                    status=final_status,
+                    language=language,
+                    explain_with_ai=explain_with_ai,
+                    plant_result=plant_result,
+                    top=top,
+                    alternatives=alts,
+                    margin=margin,
+                    is_ood=cls_output.is_out_of_distribution,
+                    uncertainty_reasons=uncertainty_reasons,
+                    weather=weather,
+                    crop_identification_source=crop_identification_source,
+                    observed_symptoms=cleaned_symptoms,
+                )
+                if include_guidance
+                else None
+            )
+
+        quick_rec = _build_quick_recommendation(
+            identified_crop,
+            top.disease_name if final_status in {"detected", "uncertain_disease"} else None,
+            final_status,
+            language,
         )
 
         return DiseaseDetectResponse(
@@ -918,5 +1411,7 @@ class DiseaseDetectionService:
             model_info=disease_model_info,
             weather=weather,
             agricultural_guidance=guidance,
+            quick_recommendation=quick_rec,
+            concise_suggestion=concise_txt,
             message=msg,
         )

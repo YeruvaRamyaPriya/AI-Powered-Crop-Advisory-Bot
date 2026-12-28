@@ -10,6 +10,7 @@ from app.ai_models.disease_classifier import (
 from app.ai_models.plant_classifier import ModelNotIntegratedError
 from app.routes.chat_routes import groq_chat_service
 from app.routes.plant_routes import plant_identification_service
+from app.runtime_config import is_low_memory_mode
 from app.schemas.disease_schema import (
     DiseaseDetectResponse,
     DiseaseErrorResponse,
@@ -23,8 +24,17 @@ from app.services.weather_service import WeatherService
 
 router = APIRouter(prefix="/api/disease", tags=["Plant Disease Detection"])
 
-# Shared singletons loaded once at startup
-disease_classifier = TorchvisionDiseaseClassifier()
+
+def _build_default_disease_classifier():
+    if is_low_memory_mode():
+        from app.ai_models.lightweight_disease_classifier import LightweightONNXDiseaseClassifier
+
+        return LightweightONNXDiseaseClassifier()
+    return TorchvisionDiseaseClassifier()
+
+
+# Shared singletons loaded lazily on first request (ONNX INT8 in LOW_MEMORY_MODE, EfficientNet locally).
+disease_classifier = _build_default_disease_classifier()
 weather_service = WeatherService()
 disease_detection_service = DiseaseDetectionService(
     plant_identification_service=plant_identification_service,

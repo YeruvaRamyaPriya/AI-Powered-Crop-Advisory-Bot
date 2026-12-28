@@ -139,8 +139,14 @@ def test_lifespan_skips_eager_ai_model_loading_and_caps_cpu_threads(monkeypatch)
     import os
     import sys
 
-    monkeypatch.setattr(plant_routes.plant_classifier, "_is_loaded", False)
-    monkeypatch.setattr(disease_routes.disease_classifier, "_loaded", False)
+    if hasattr(plant_routes.plant_classifier, "_is_loaded"):
+        monkeypatch.setattr(plant_routes.plant_classifier, "_is_loaded", False)
+    else:
+        monkeypatch.setattr(plant_routes.plant_classifier, "_session", None)
+    if hasattr(disease_routes.disease_classifier, "_loaded"):
+        monkeypatch.setattr(disease_routes.disease_classifier, "_loaded", False)
+    else:
+        monkeypatch.setattr(disease_routes.disease_classifier, "_session", None)
 
     def _forbid_preload():
         raise AssertionError("AI model must not be eagerly loaded during FastAPI lifespan startup.")
