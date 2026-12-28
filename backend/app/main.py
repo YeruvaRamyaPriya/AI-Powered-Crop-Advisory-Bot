@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
-# Set before importing FAISS and PyTorch to avoid OpenMP conflicts and keep RAM/CPU usage low.
+# Set before importing PyTorch to avoid OpenMP conflicts and keep RAM/CPU usage low.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
@@ -20,7 +20,6 @@ from fastapi.responses import JSONResponse
 
 from app.routes.chat_routes import router as chat_router
 from app.routes.disease_routes import router as disease_router
-from app.routes.knowledge_routes import router as knowledge_router
 from app.routes.plant_routes import router as plant_router
 
 logger = logging.getLogger(__name__)
@@ -122,17 +121,10 @@ def _configure_cpu_threads() -> None:
         except Exception:
             pass
 
-    faiss_mod = sys.modules.get("faiss")
-    if faiss_mod is not None:
-        try:
-            faiss_mod.omp_set_num_threads(thread_count)
-        except Exception:
-            pass
-
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Low-memory startup: do not eagerly preload BioCLIP, EfficientNet, or E5 RAG models.
+    # Low-memory startup: do not eagerly preload BioCLIP or EfficientNet models.
     # Each shared singleton loads lazily on its first matching request under a thread lock.
     _configure_cpu_threads()
     logger.info(
@@ -176,7 +168,6 @@ app.include_router(products_router)
 app.include_router(plant_router)
 app.include_router(disease_router)
 app.include_router(chat_router)
-app.include_router(knowledge_router)
 
 
 @app.get("/")

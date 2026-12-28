@@ -40,13 +40,13 @@ const FEATURES = [
     icon: MessageSquareText,
     title: 'Multilingual AI Assistant',
     description:
-      'Ask questions in English, Hindi, or Telugu. Our Groq-powered assistant answers in your language and clearly discloses when evidence is unavailable.',
+      'Ask farming questions in English, Hindi, or Telugu and receive clear, concise practical guidance powered by Groq.',
   },
   {
     icon: BookOpenCheck,
-    title: 'RAG Agricultural Knowledge Base',
+    title: 'Farm & Product Tools',
     description:
-      'Semantic search across ingested agricultural manuals with page numbers, issuing institutions, and similarity scores.',
+      'Manage your farms, inspect live weather history, and browse verified agricultural products in one workspace.',
   },
 ]
 
@@ -75,9 +75,9 @@ const HOW_IT_WORKS = [
   {
     step: '04',
     icon: BookOpenCheck,
-    title: 'Receive Grounded Guidance',
+    title: 'Receive Clear Guidance',
     description:
-      'Review preventive, biological, and cultural guidance backed by retrieved knowledge-base passages and exact citations.',
+      'Review preventive, biological, and cultural guidance along with local weather context and expert advice reminders.',
   },
 ]
 
@@ -150,7 +150,7 @@ export function LandingPage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-leaf-600 dark:text-mint-300" />
-                RAG source citations
+                Live farm weather & products
               </span>
             </div>
           </div>
@@ -169,7 +169,7 @@ export function LandingPage() {
                     Two-Stage Safety Gate
                   </p>
                   <p className="mt-0.5 text-sm font-bold text-charcoal-900 dark:text-white">
-                    Plant Verified → Disease Check → RAG Advice
+                    Plant Verified → Disease Check → Clear Advice
                   </p>
                 </div>
               </div>
@@ -187,7 +187,7 @@ export function LandingPage() {
           </h2>
           <p className="mt-3 text-base text-charcoal-500 dark:text-emerald-100/75">
             Instead of black-box guesses, KrishiMitra AI verifies species first, surfaces
-            uncertainty honestly, and cites real agricultural documents.
+            uncertainty honestly, and shares clear preventive advice.
           </p>
         </div>
 
@@ -333,15 +333,14 @@ export function LandingPage() {
             <div className="space-y-5 lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-mint-100 backdrop-blur-xs">
                 <Globe2 className="h-3.5 w-3.5" />
-                Multilingual RAG Chatbot · Groq Powered
+                Multilingual AI Assistant · Groq Powered
               </div>
               <h2 className="font-display text-3xl font-extrabold leading-tight sm:text-4xl">
                 Ask farming questions in English, हिन्दी, or తెలుగు
               </h2>
               <p className="max-w-xl text-sm leading-relaxed text-mint-100/90 sm:text-base">
-                Our assistant searches ingested agricultural documents first, then answers in your
-                language with exact titles, organizations, and page citations. When no document
-                matches, it tells you honestly rather than inventing chemical advice.
+                Get concise, farmer-friendly answers in your chosen language about crop care,
+                irrigation, soil health, pests, and disease prevention.
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
                 <Link to="/chat">
@@ -352,15 +351,6 @@ export function LandingPage() {
                     rightIcon={<ArrowRight className="h-4 w-4" />}
                   >
                     Open AI Assistant
-                  </Button>
-                </Link>
-                <Link to="/knowledge">
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    className="border border-white/25 text-white hover:bg-white/10 hover:text-white"
-                  >
-                    Search Knowledge Base
                   </Button>
                 </Link>
               </div>

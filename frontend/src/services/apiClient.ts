@@ -49,7 +49,7 @@ export class ApiClientError extends Error {
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 90000, // CPU BioCLIP & RAG embeddings can take several seconds on first call
+  timeout: 90000, // CPU BioCLIP & disease models can take several seconds on first call
   headers: {
     Accept: 'application/json',
   },

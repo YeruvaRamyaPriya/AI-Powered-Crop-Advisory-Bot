@@ -55,7 +55,6 @@ import type {
 } from '../types/api'
 import { DIAGNOSIS_I18N } from '../utils/diagnosisI18n'
 import { formatPercent, formatScore } from '../utils/formatters'
-import { SourceCitationList } from './SourceCitationList'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 import { Card } from './ui/Card'
@@ -430,8 +429,7 @@ export function DiseaseResultPanel({
     try {
       const response = await sendChatMessage({
         message: thecontextualMessageHelper(cropCtx, condCtx, ui.languageName, trimmed),
-        top_k: 4,
-        use_rag: true,
+        language: effectiveLang,
       })
       setFollowUpHistory((prev) => [...prev, { question: trimmed, response }])
       setFollowUpInput('')
@@ -483,7 +481,7 @@ export function DiseaseResultPanel({
           ) : isZeroShotAdvisory ? (
             <Badge variant="blue">
               <Sparkles className="h-3.5 w-3.5" />
-              AI Visual Screening + NIPHM Advisory
+              AI Visual Screening Advisory
             </Badge>
           ) : (
             <Badge variant="amber">
@@ -531,7 +529,7 @@ export function DiseaseResultPanel({
             <div className="h-full space-y-3 rounded-2xl border border-emerald-200 bg-mint-50/65 p-4 text-sm text-charcoal-800 dark:border-emerald-900 dark:bg-[#0e1a13] dark:text-emerald-100">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-display font-bold text-charcoal-900 dark:text-white">
-                  AI Visual Screening + NIPHM Advisory ({result.identified_crop})
+                  AI Visual Screening Advisory ({result.identified_crop})
                 </p>
                 {result.crop_identification_source === 'farmer_confirmed' && (
                   <Badge variant="amber" className="text-[10px]">
@@ -540,7 +538,7 @@ export function DiseaseResultPanel({
                 )}
               </div>
               <p className="text-xs leading-relaxed text-charcoal-600 dark:text-emerald-200/80">
-                Uses zero-shot BioCLIP visual symptom cues combined with official NIPHM crop manuals
+                Uses zero-shot BioCLIP visual symptom cues with preventive agricultural guidance
                 (no trained EfficientNet-B0 class head exists for {result.identified_crop}; confirm
                 with KVK before spraying).
               </p>
@@ -728,7 +726,7 @@ export function DiseaseResultPanel({
         </div>
       )}
 
-      {/* RAG-grounded structured 9-section guidance + TTS */}
+      {/* Structured 8-section guidance + TTS */}
       {result.agricultural_guidance && (
         <div className="space-y-4 rounded-2xl border border-mint-200 bg-mint-50/55 p-4 sm:p-5 dark:border-emerald-900 dark:bg-[#0e1a13]">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -739,15 +737,6 @@ export function DiseaseResultPanel({
               </h4>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {result.agricultural_guidance.rag_grounded ? (
-                <Badge variant="green" className="text-[10px]">
-                  NIPHM RAG Grounded
-                </Badge>
-              ) : (
-                <Badge variant="amber" className="text-[10px]">
-                  {result.agricultural_guidance.knowledge_base_status}
-                </Badge>
-              )}
               {result.agricultural_guidance.ai_explanation_used && (
                 <Badge variant="blue" className="text-[10px]">
                   <Sparkles className="h-3 w-3" />
@@ -792,13 +781,6 @@ export function DiseaseResultPanel({
 
           {tts.error && (
             <p className="text-xs text-amber-800 dark:text-amber-300">{tts.error}</p>
-          )}
-
-          {(result.agricultural_guidance.insufficient_evidence ||
-            !result.agricultural_guidance.rag_grounded) && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100">
-              {ui.insufficientEvidenceBanner}
-            </div>
           )}
 
           {sections ? (
@@ -898,26 +880,6 @@ export function DiseaseResultPanel({
           <p className="rounded-xl border border-forest-800/15 bg-white/80 px-3 py-2 text-xs leading-relaxed text-charcoal-700 dark:border-emerald-900 dark:bg-[#111c16] dark:text-emerald-200/80">
             {result.agricultural_guidance.nonchemical_priority_notice}
           </p>
-
-          {result.agricultural_guidance.retrieved_excerpts.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-500 dark:text-emerald-200/60">
-                Retrieved NIPHM Evidence Excerpts
-              </p>
-              <div className="space-y-2">
-                {result.agricultural_guidance.retrieved_excerpts.map((excerpt, idx) => (
-                  <blockquote
-                    key={idx}
-                    className="rounded-xl border-l-4 border-leaf-500 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-charcoal-700 dark:bg-[#111c16] dark:text-emerald-100/85"
-                  >
-                    {excerpt}
-                  </blockquote>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <SourceCitationList sources={result.agricultural_guidance.sources} />
         </div>
       )}
 
@@ -1008,9 +970,6 @@ export function DiseaseResultPanel({
                 <p className="whitespace-pre-wrap leading-relaxed text-charcoal-700 dark:text-emerald-100/85">
                   {item.response.reply}
                 </p>
-                {item.response.sources.length > 0 && (
-                  <SourceCitationList sources={item.response.sources} title="Follow-Up Citations" />
-                )}
               </div>
             ))}
           </div>

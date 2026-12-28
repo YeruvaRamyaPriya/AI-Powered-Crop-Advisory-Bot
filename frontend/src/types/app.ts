@@ -1,7 +1,5 @@
 import type {
-  ChatSourceCitation,
   DiseaseDetectionStatus,
-  KnowledgeBaseStatus,
   PlantIdentificationStatus,
   SupportedLanguage,
 } from './api'
@@ -56,10 +54,6 @@ export interface ChatMessageItem {
   timestamp: string
   language: SupportedLanguage
   model?: string
-  ragGrounded?: boolean
-  knowledgeBaseStatus?: KnowledgeBaseStatus
-  sources?: ChatSourceCitation[]
-  evidenceNotice?: string | null
   error?: boolean
 }
 
@@ -71,12 +65,9 @@ export interface AppSettings {
   notifications: {
     diagnosisAlerts: boolean
     weatherAdvisories: boolean
-    knowledgeUpdates: boolean
     soundEffects: boolean
   }
   defaultPlantPart: 'unknown' | 'whole_plant' | 'leaf' | 'flower' | 'fruit' | 'stem'
-  defaultTopK: number
-  useRagByDefault: boolean
   voiceAutoSpeak: boolean
   voiceMuted: boolean
 }

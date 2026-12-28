@@ -12,10 +12,7 @@ from app.ai_models.disease_classifier import (
     TorchvisionDiseaseClassifier,
     UnsupportedCropForDiseaseError,
 )
-from app.rag.crop_relevance import validate_chunks_for_query_crops
-from app.rag.retrieval_service import KnowledgeRetrievalService
 from app.runtime_config import is_low_memory_mode
-from app.schemas.chat_schema import ChatSourceCitation
 from app.schemas.disease_schema import (
     DiseaseCandidate,
     DiseaseDetectResponse,
@@ -25,9 +22,8 @@ from app.schemas.disease_schema import (
     WeatherSnapshot,
     ZeroShotSymptomCue,
 )
-from app.schemas.knowledge_schema import RetrievedKnowledgeChunk
 from app.schemas.plant_schema import PlantIdentificationResponse, PlantPartHint
-from app.services.groq_service import GroqChatService, GroqServiceError, _build_sources
+from app.services.groq_service import GroqChatService, GroqServiceError
 from app.services.image_validation_service import validate_and_preprocess_image
 from app.services.plant_identification_service import PlantIdentificationService
 from app.services.weather_service import WeatherService
@@ -83,51 +79,6 @@ _SECTION_LABELS = {
     ),
 }
 
-
-def _clean_condition_name(disease_name: Optional[str]) -> str:
-    if not disease_name:
-        return ""
-    return (
-        disease_name.replace("(Pest)", "")
-        .replace("(Nutritional)", "")
-        .replace("(Abiotic)", "")
-        .strip()
-    )
-
-
-def _prioritize_disease_chunks(
-    chunks: list[RetrievedKnowledgeChunk],
-    disease_name: Optional[str],
-    limit: int = 4,
-) -> list[RetrievedKnowledgeChunk]:
-    """Boost chunks that explicitly mention predicted condition tokens without relaxing crop gating."""
-    if not chunks:
-        return []
-    clean = _clean_condition_name(disease_name).lower()
-    tokens = [
-        t
-        for t in re.findall(r"[a-z]{3,}", clean)
-        if t not in {"leaf", "spot", "virus", "disease", "stress"}
-    ]
-    if not tokens:
-        return chunks[:limit]
-
-    def _score(ch: RetrievedKnowledgeChunk) -> tuple[int, float]:
-        txt = ch.chunk_text.lower()
-        phrase_hit = 1 if clean and clean in txt else 0
-        token_hits = sum(1 for tok in tokens if tok in txt)
-        return (phrase_hit * 10 + token_hits, ch.ranking_score or ch.similarity_score)
-
-    return sorted(chunks, key=_score, reverse=True)[:limit]
-
-
-def _chunks_mention_weather_factors(chunks: list[RetrievedKnowledgeChunk]) -> bool:
-    """Only allow disease-weather correlation notes when retrieved manuals mention weather/moisture cues."""
-    if not chunks:
-        return False
-    combined = " ".join(c.chunk_text.lower() for c in chunks)
-    weather_cues = ("humid", "moisture", "rain", "wet", "temperature", "dew", "waterlog", "drainage")
-    return any(cue in combined for cue in weather_cues)
 
 
 def _tier_label(tier: str, language: Literal["en", "hi", "te"]) -> str:
@@ -206,16 +157,16 @@ def _build_section_3_possible_disease(
         )
         obs_str = f" Reported symptoms: {observed_symptoms}." if observed_symptoms else ""
         if language == "hi":
-            base = f"{crop_name} के लिए प्रशिक्षित रोग वर्गीकरण मॉडल नहीं है; BioCLIP ज़ीरो-शॉट दृश्य जांच + NIPHM सलाह (Advisory Mode) का उपयोग किया गया।"
+            base = f"{crop_name} के लिए प्रशिक्षित रोग वर्गीकरण मॉडल नहीं है; BioCLIP ज़ीरो-शॉट दृश्य जांच सलाह (Advisory Mode) का उपयोग किया गया।"
             if cue_str:
                 base += f" संभावित दृश्य संकेत: {cue_str}।"
             return f"{base}{obs_str}"
         if language == "te":
-            base = f"{crop_name} పంటకు శిక్షణ పొందిన రోగ మోడల్ లేదు; BioCLIP జీరో-షాట్ దృశ్య పరిశీలన + NIPHM సలహా (Advisory Mode) ఉపయోగించబడింది."
+            base = f"{crop_name} పంటకు శిక్షణ పొందిన రోగ మోడల్ లేదు; BioCLIP జీరో-షాట్ దృశ్య పరిశీలన సలహా (Advisory Mode) ఉపయోగించబడింది."
             if cue_str:
                 base += f" గమనించిన దృశ్య సంకేతాలు: {cue_str}."
             return f"{base}{obs_str}"
-        base = f"Zero-Shot Visual Screening + NIPHM Advisory for {crop_name} (no trained EfficientNet-B0 head; not a calibrated disease classification score)."
+        base = f"Zero-Shot Visual Screening Advisory for {crop_name} (no trained EfficientNet-B0 head; not a calibrated disease classification score)."
         if cue_str:
             base += f" Visual cues: {cue_str}."
         return f"{base}{obs_str}"
@@ -260,7 +211,6 @@ def _build_section_5_weather(
     weather: WeatherSnapshot,
     disease_name: Optional[str],
     status: str,
-    chunks: list[RetrievedKnowledgeChunk],
     language: Literal["en", "hi", "te"],
 ) -> str:
     if not weather.available:
@@ -277,44 +227,12 @@ def _build_section_5_weather(
     r_str = f"{p_mm:.1f} mm" if p_mm is not None else "0.0 mm"
     w_str = f"{weather.wind_speed_kmh:.1f} km/h" if weather.wind_speed_kmh is not None else "N/A"
     cond = weather.weather_condition or "Observed"
-    can_link_weather = (status == "detected" and disease_name and _chunks_mention_weather_factors(chunks))
-    humid_warm = (
-        (weather.relative_humidity_pct is not None and weather.relative_humidity_pct >= 70.0)
-        or (p_mm is not None and p_mm > 0.0)
-    )
-
     forecast_extra = f" | {weather.forecast_summary}" if weather.forecast_summary else ""
     if language == "hi":
-        base = f"स्थान: {loc} ({weather.source_provider}) | मौसम: {cond} | तापमान: {t_str} | आर्द्रता: {h_str} | वर्षा: {r_str} | हवा: {w_str}{forecast_extra}।"
-        if can_link_weather:
-            note = (
-                f"वर्तमान नमी/तापमान ({h_str}, {t_str}) प्राप्त कृषि संदर्भों में वर्णित रोग-अनुकूल नमी स्थितियों के अनुरूप हो सकते हैं।"
-                if humid_warm
-                else f"प्राप्त संदर्भों के अनुसार पत्ती के रोग अक्सर उच्च आर्द्रता या वर्षा में बढ़ते हैं; वर्तमान रीडिंग {h_str} व {r_str} है।"
-            )
-            return f"{base} {note}"
-        return base
-
+        return f"स्थान: {loc} ({weather.source_provider}) | मौसम: {cond} | तापमान: {t_str} | आर्द्रता: {h_str} | वर्षा: {r_str} | हवा: {w_str}{forecast_extra}।"
     if language == "te":
-        base = f"ప్రాంతం: {loc} ({weather.source_provider}) | స్థితి: {cond} | ఉష్ణోగ్రత: {t_str} | తేమ: {h_str} | వర్షపాతం: {r_str} | గాలి: {w_str}{forecast_extra}."
-        if can_link_weather:
-            note = (
-                f"ప్రస్తుత తేమ మరియు ఉష్ణోగ్రత ({h_str}, {t_str}) NIPHM పత్రాలలో పేర్కొన్న తెగులు అనుకూల పరిస్థితులకు దగ్గరగా ఉండవచ్చు."
-                if humid_warm
-                else f"NIPHM ఆధారాల ప్రకారం అధిక తేమ లేదా వర్షం ఆకు తెగుళ్లను పెంచుతుంది; ప్రస్తుత నమోదు {h_str}, {r_str}."
-            )
-            return f"{base} {note}"
-        return base
-
-    base = f"Location: {loc} ({weather.source_provider}) | Condition: {cond} | Temperature: {t_str} | Humidity: {h_str} | Rainfall: {r_str} | Wind: {w_str}{forecast_extra}."
-    if can_link_weather:
-        note = (
-            f"Observed moisture/temperature ({h_str} humidity, {t_str}) falls in the humid/moist range cited in retrieved manuals as potentially favoring foliar disease spread."
-            if humid_warm
-            else f"Retrieved manuals note moisture and favorable temperatures influence disease development; continue tracking field humidity ({h_str}) and rainfall ({r_str})."
-        )
-        return f"{base} {note}"
-    return base
+        return f"ప్రాంతం: {loc} ({weather.source_provider}) | స్థితి: {cond} | ఉష్ణోగ్రత: {t_str} | తేమ: {h_str} | వర్షపాతం: {r_str} | గాలి: {w_str}{forecast_extra}."
+    return f"Location: {loc} ({weather.source_provider}) | Condition: {cond} | Temperature: {t_str} | Humidity: {h_str} | Rainfall: {r_str} | Wind: {w_str}{forecast_extra}."
 
 
 def _build_8_section_baseline(
@@ -322,9 +240,7 @@ def _build_8_section_baseline(
     support_tier: str,
     disease_name: Optional[str],
     status: str,
-    kb_status: str,
     language: Literal["en", "hi", "te"],
-    matched_chunks: list[RetrievedKnowledgeChunk],
     plant_result: PlantIdentificationResponse,
     top: Optional[DiseaseCandidate],
     alternatives: list[DiseaseCandidate],
@@ -355,98 +271,44 @@ def _build_8_section_baseline(
         symptom_cues=symptom_cues,
         observed_symptoms=observed_symptoms,
     )
-    s5 = _build_section_5_weather(weather, disease_name, status, matched_chunks, language)
-    has_docs = kb_status == "grounded" and len(matched_chunks) > 0
-    cond = disease_name or ("Healthy" if status == "healthy_detected" else "Uncertain")
+    s5 = _build_section_5_weather(weather, disease_name, status, language)
 
     if language == "hi":
-        s2 = (
-            f"फोटो से की गई जांच: यह मॉडल केवल अपलोड की गई पत्ती/पौधे की बाहरी छवि देखता है और अदृश्य लक्षण (जैसे जड़ सड़न या तने के अंदर का संक्रमण) नहीं देख सकता।"
-            + (
-                f" प्राप्त NIPHM मैनुअल में {crop_name} ({cond}) के संदर्भित लक्षणों की तुलना खेत की पत्तियों के धब्बों, रंग परिवर्तन या कीट क्षति से करें।"
-                if has_docs
-                else " इस रोग के लिए पर्याप्त NIPHM लक्षण विवरण उपलब्ध नहीं हैं; खेत में दोनों ओर की पत्तियों की जांच करें।"
-            )
-        )
-        s4 = (
-            "प्राप्त कृषि दस्तावेज़ों के अनुसार संभावित सहायक कारकों में उच्च आर्द्रता, अनुकूल तापमान, पत्तियों पर नमी/जलभराव, सघन रोपण या पूर्व-संक्रमित अवशेष शामिल हो सकते हैं (यह पुष्ट कारण नहीं है)।"
-            if has_docs
-            else "सहायक कारकों के लिए पर्याप्त आधिकारिक प्रमाण प्राप्त नहीं हुए; नमी, जल निकासी और फसल अवशेषों की जांच करें।"
-        )
-        s6 = (
-            "NIPHM अनुशंसित निवारक उपाय: खेत की स्वच्छता रखें, रोगग्रस्त अवशेष सुरक्षित नष्ट करें, उचित फसल दूरी व जल निकासी बनाए रखें, फसल चक्र अपनाएं और उपलब्ध होने पर प्रतिरोधी किस्मों का चयन करें।"
-            if has_docs
-            else "सामान्य रोकथाम (अप्रमाणित): साफ खेत रखें, जल निकासी सुधारें, प्रमाणित बीज चुनें और फसल चक्र अपनाएं।"
-        )
+        s2 = "फोटो से की गई जांच केवल अपलोड की गई पत्ती/पौधे की बाहरी छवि देखती है और अदृश्य लक्षण (जैसे जड़ सड़न या तने के अंदर का संक्रमण) नहीं देख सकती। खेत में पत्तियों के दोनों ओर की जांच करें।"
+        s4 = "नमी, जल निकासी, सघन रोपण, मौसम और फसल अवशेष जैसे सामान्य कारक पौधों की समस्या को प्रभावित कर सकते हैं (यह पुष्ट कारण नहीं है)।"
+        s6 = "सामान्य निवारक उपाय: खेत की स्वच्छता रखें, उचित जल निकासी व फसल दूरी बनाए रखें, प्रमाणित बीज चुनें और फसल चक्र अपनाएं।"
         s7 = (
             "1. तुरंत कदम: प्रभावित पौधों को चिह्नित करें और स्वस्थ पौधों से उपकरणों का संपर्क बचाएं।\n"
             "2. प्रभावित पौधों का प्रबंधन: अत्यधिक संक्रमित पत्तियों को सुरक्षित रूप से हटाएं।\n"
             "3. आगामी निगरानी: अगले 3–5 दिनों तक नए धब्बों या फैलाव की जांच करें।\n"
-            "4. सस्य एवं जैविक नियंत्रण: नीचे दिए गए NIPHM संदर्भों के अनुसार जैविक व सांस्कृतिक उपायों को प्राथमिकता दें।\n"
-            "5. रासायनिक प्रबंधन: केवल तभी अपनाएं जब नीचे उद्धृत आधिकारिक NIPHM संदर्भों में स्पष्ट रूप से समर्थित हो; बिना KVK विशेषज्ञ पुष्टि के कोई रासायनिक छिड़काव या खुराक न अपनाएं।"
+            "4. सस्य एवं जैविक नियंत्रण: स्वच्छता और सांस्कृतिक उपायों को प्राथमिकता दें।\n"
+            "5. रासायनिक प्रबंधन: बिना KVK या कृषि अधिकारी की पुष्टि के कोई रासायनिक छिड़काव या खुराक न अपनाएं।"
         )
         s8 = "कृषि विज्ञान केंद्र (KVK) या कृषि अधिकारी से संपर्क कब करें: यदि पहचान अनिश्चित या प्रायोगिक (Experimental) है, लक्षण तेजी से फैल रहे हैं, या खेत की स्थिति भिन्न दिखती है। यह AI जांच प्रयोगशाला-पुष्ट निदान का विकल्प नहीं है।"
     elif language == "te":
-        s2 = (
-            f"ఫోటో దృశ్య పరిశీలన: ఈ AI వ్యవస్థ అప్‌లోడ్ చేసిన పైభాగ ఫోటోను మాత్రమే పరిశీలిస్తుంది; వేర్లు లేదా కాండం లోపలి కనిపించని లక్షణాలను గుర్తించలేదు."
-            + (
-                f" పొందిన NIPHM మార్గదర్శకాలలో {crop_name} ({cond}) గురించి ఉన్న మచ్చలు, రంగు మారడం లేదా రంధ్రాల లక్షణాలను మీ పొలంలోని ఆకులతో సరిపోల్చండి."
-                if has_docs
-                else " తగిన NIPHM లక్షణ ఆధారాలు లభించలేదు; ఆకుల పైభాగం మరియు కింది భాగాన్ని గమనించండి."
-            )
-        )
-        s4 = (
-            "పొందిన NIPHM ఆధారాల ప్రకారం అధిక గాలి తేమ, అనుకూల ఉష్ణోగ్రత, నీరు నిలవడం, దగ్గరగా నాటడం లేదా పాత వ్యాధిగ్రస్త అవశేషాలు దోహదపడే సంభావ్య కారకాలు కావచ్చు (ఖచ్చితమైన కారణంగా నిర్ధారించబడలేదు)."
-            if has_docs
-            else "దోహదపడే కారకాలకు తగిన అధికారిక ఆధారాలు లభించలేదు; పొలంలో తేమ మరియు మురుగునీటి పారుదల పరిస్థితులను తనిఖీ చేయండి."
-        )
-        s6 = (
-            "NIPHM నివారణ చర్యలు: పొలం పరిశుభ్రత పాటించండి, దెబ్బతిన్న ఆకులను తొలగించండి, సరైన మొక్కల దూరం మరియు నీటి పారుదల ఉంచండి, పంట మార్పిడి మరియు నిరోధక రకాలను ఉపయోగించండి."
-            if has_docs
-            else "సాధారణ నివారణ (అధికారిక నిర్ధారణ లేదు): పొలం శుభ్రంగా ఉంచండి, పంట మార్పిడి మరియు ఆరోగ్యకరమైన విత్తనాలు వాడండి."
-        )
+        s2 = "ఫోటో దృశ్య పరిశీలన అప్‌లోడ్ చేసిన పైభాగ ఫోటోను మాత్రమే పరిశీలిస్తుంది; వేర్లు లేదా కాండం లోపలి కనిపించని లక్షణాలను గుర్తించలేదు. పొలంలో ఆకుల పైభాగం మరియు కింది భాగాన్ని గమనించండి."
+        s4 = "తేమ, మురుగునీటి పారుదల, దగ్గరగా నాటడం, వాతావరణం మరియు పాత పంట అవశేషాలు వంటి సాధారణ కారకాలు ప్రభావితం చేయవచ్చు (ఖచ్చితమైన కారణంగా నిర్ధారించబడలేదు)."
+        s6 = "సాధారణ నివారణ చర్యలు: పొలం శుభ్రంగా ఉంచండి, సరైన నీటి పారుదల మరియు మొక్కల దూరం పాటించండి, ఆరోగ్యకరమైన విత్తనాలు మరియు పంట మార్పిడి వాడండి."
         s7 = (
             "1. తక్షణ చర్య: లక్షణాలు ఉన్న మొక్కలను గుర్తించి, తడి ఆకుల ద్వారా వ్యాప్తి చెందకుండా జాగ్రత్త పడండి.\n"
             "2. ప్రభావిత మొక్కల నిర్వహణ: తీవ్రంగా సోకిన భాగాలను సురక్షితంగా తొలగించి దూరంగా నాశనం చేయండి.\n"
             "3. రాబోయే కొద్ది రోజుల పర్యవేక్షణ: 3–5 రోజుల పాటు కొత్త మచ్చలు లేదా వ్యాప్తి పెరుగుతుందో గమనించండి.\n"
-            "4. సాగు మరియు జీవ నియంత్రణ: క్రింది NIPHM పత్రాలలో సూచించిన జీవ నియంత్రణ మరియు సాగు పద్ధతులకు ప్రాధాన్యత ఇవ్వండి.\n"
-            "5. రసాయన నియంత్రణ: క్రింది NIPHM ఆధారాలలో స్పష్టంగా ఉన్నప్పుడే లేబుల్ సూచనల ప్రకారం KVK నిర్ధారణ తర్వాత మాత్రమే వాడండి."
+            "4. సాగు మరియు జీవ నియంత్రణ: పొలం పరిశుభ్రత మరియు సాగు పద్ధతులకు ప్రాధాన్యత ఇవ్వండి.\n"
+            "5. రసాయన నియంత్రణ: KVK లేదా వ్యవసాయ అధికారి నిర్ధారణ లేకుండా రసాయన మందులు లేదా మోతాదులు వాడవద్దు."
         )
         s8 = "KVK లేదా వ్యవసాయ అధికారిని ఎప్పుడు సంప్రదించాలి: ఫలితం అనిశ్చితంగా ఉన్నప్పుడు, ప్రయోగాత్మక (Experimental) పంట అయినప్పుడు, వ్యాధి తీవ్రంగా మారినప్పుడు లేదా పొలం లక్షణాలు భిన్నంగా ఉన్నప్పుడు. ఇది ప్రయోగశాల నిర్ధారణకు ప్రత్యామ్నాయం కాదు."
     else:
-        s2 = (
-            f"Image observation boundary: Single-photo visual screening reflects visible upper-foliage patterns only and cannot detect invisible symptoms (roots, internal vascular tissues). "
-            + (
-                f"Compare visible spots, yellowing, holes, or necrotic lesions on your leaf against the {crop_name} ({cond}) symptoms documented in the retrieved NIPHM excerpts."
-                if has_docs
-                else f"Insufficient NIPHM symptom documentation was retrieved for {crop_name} ({cond}); examine both leaf surfaces carefully in the field."
-            )
-        )
-        s4 = (
-            f"Possible contributing factors cited in agricultural documentation (not confirmed causes): favorable humidity/temperature, prolonged leaf wetness, poor drainage, infected crop debris, vector/pest activity, or nutrient imbalances."
-            if has_docs
-            else "Insufficient official evidence retrieved to confirm crop-specific contributing factors; inspect field drainage, moisture retention, and neighboring pest pressure."
-        )
-        s6 = (
-            "NIPHM preventive measures: Maintain field sanitation, remove and safely destroy infected debris, follow crop rotation, ensure adequate plant spacing and drainage, avoid excess overhead moisture, and prefer resistant cultivars where documented."
-            if has_docs
-            else "General prevention (no exact NIPHM match retrieved): Practice field hygiene, ensure good drainage, use clean seed, and rotate crops."
-        )
+        s2 = "Image observation boundary: Single-photo visual screening reflects visible upper-foliage patterns only and cannot detect invisible symptoms (roots, internal vascular tissues). Examine both leaf surfaces carefully in the field."
+        s4 = "General factors such as humidity, prolonged leaf wetness, poor drainage, planting density, weather, and crop debris can affect plant health (not confirmed causes)."
+        s6 = "General preventive measures: Maintain field sanitation, ensure good drainage and plant spacing, use clean seed, and rotate crops."
         s7 = (
             "1. Immediate action: Mark symptomatic plants and avoid working wet foliage between affected and healthy rows.\n"
             "2. Manage affected plants: Prune and safely dispose of severely damaged leaves away from the field.\n"
             "3. Monitor over next 3–5 days: Track whether lesions expand or spread to upper leaves.\n"
-            "4. Cultural & biological options: Prioritize sanitation, spacing, and NIPHM-supported biocontrol practices below.\n"
-            "5. Chemical management: "
-            + (
-                "Consider chemical inputs only where explicitly listed in the retrieved NIPHM sources below, strictly following label precautions and local extension verification."
-                if has_docs
-                else "Insufficient official evidence retrieved — do NOT apply synthetic chemicals or unverified dosages without KVK approval."
-            )
+            "4. Cultural & biological options: Prioritize field hygiene and preventive practices.\n"
+            "5. Chemical management: Do not apply synthetic chemicals or unverified dosages without KVK or agricultural officer confirmation."
         )
-        s8 = (
-            "Contact your local Krishi Vigyan Kendra (KVK) or agricultural officer whenever confidence is uncertain, crop coverage is experimental, damage spreads rapidly, or field symptoms do not match. AI screening is not a laboratory-confirmed diagnosis."
-        )
+        s8 = "Contact your local Krishi Vigyan Kendra (KVK) or agricultural officer whenever confidence is uncertain, crop coverage is experimental, damage spreads rapidly, or field symptoms do not match. AI screening is not a laboratory-confirmed diagnosis."
 
     return StructuredDiseaseGuidance(
         crop_name=s1,
@@ -518,15 +380,14 @@ class DiseaseDetectionService:
     Two-stage plant-conditioned disease and pest analysis service:
       1. Identify the plant species with BioCLIP and require ready_for_disease_detection=True.
       2. Confirm the verified crop has a trained disease head, enforce crop-tier thresholds & OOD gates.
-      3. Ground 8 structured farmer sections in crop-validated NIPHM RAG passages + live local weather
-         (or explicit unavailable notice) + optional Groq explanation in English, Hindi, or Telugu.
+      3. Generate 8 structured farmer sections with live local weather (or explicit unavailable notice)
+         + optional Groq explanation in English, Hindi, or Telugu.
     """
 
     def __init__(
         self,
         plant_identification_service: PlantIdentificationService,
         disease_classifier: BaseDiseaseClassifier | None = None,
-        retrieval_service: KnowledgeRetrievalService | None = None,
         chat_service: GroqChatService | None = None,
         weather_service: WeatherService | None = None,
         confidence_threshold: float | None = None,
@@ -534,7 +395,6 @@ class DiseaseDetectionService:
     ) -> None:
         self.plant_identification_service = plant_identification_service
         self.disease_classifier = disease_classifier or TorchvisionDiseaseClassifier()
-        self.retrieval_service = retrieval_service
         self.chat_service = chat_service
         self.weather_service = weather_service or WeatherService()
         self.confidence_threshold = (
@@ -591,96 +451,12 @@ class DiseaseDetectionService:
         symptom_cues: list[ZeroShotSymptomCue] | None = None,
         observed_symptoms: Optional[str] = None,
     ) -> Optional[DiseaseGuidanceSummary]:
-        if self.retrieval_service is None:
-            fallback_sections = _build_8_section_baseline(
-                crop_name=crop_name,
-                support_tier=support_tier,
-                disease_name=disease_name,
-                status=status,
-                kb_status="retrieval_unavailable",
-                language=language,
-                matched_chunks=[],
-                plant_result=plant_result,
-                top=top,
-                alternatives=alternatives,
-                margin=margin,
-                is_ood=is_ood,
-                uncertainty_reasons=uncertainty_reasons,
-                weather=weather,
-                crop_identification_source=crop_identification_source,
-                symptom_cues=symptom_cues,
-                observed_symptoms=observed_symptoms,
-            )
-            return DiseaseGuidanceSummary(
-                summary=_format_summary_from_8_sections(fallback_sections, language),
-                language=language,
-                rag_grounded=False,
-                insufficient_evidence=True,
-                knowledge_base_status="retrieval_unavailable",
-                structured_sections=fallback_sections,
-                sources=[],
-            )
-
-        symptom_keywords: list[str] = []
-        if observed_symptoms:
-            symptom_keywords.append(observed_symptoms)
-        if symptom_cues:
-            non_healthy_cues = [c for c in symptom_cues if c.key != "healthy_foliage"]
-            for cue in non_healthy_cues[:2]:
-                if cue.rag_keywords:
-                    symptom_keywords.append(cue.rag_keywords)
-        extra_symptom_str = " ".join(symptom_keywords).strip()
-
-        if status == "healthy_detected":
-            rag_query = f"{crop_name} {extra_symptom_str} field scouting preventive integrated pest management".strip()
-        elif status == "detected" and disease_name:
-            clean_condition = _clean_condition_name(disease_name)
-            rag_query = (
-                f"{crop_name} {clean_condition} {extra_symptom_str} symptoms causes cultural biological preventive "
-                f"integrated pest management"
-            ).strip()
-        elif status == "unsupported_crop" and extra_symptom_str:
-            rag_query = (
-                f"{crop_name} {extra_symptom_str} pest disease symptoms biological cultural preventive "
-                f"integrated pest management"
-            ).strip()
-        else:
-            rag_query = f"{crop_name} {extra_symptom_str} pest disease monitoring field scouting integrated pest management".strip()
-
-        priority_condition = (
-            disease_name
-            if status == "detected"
-            else (observed_symptoms or (symptom_cues[0].label if symptom_cues and symptom_cues[0].key != "healthy_foliage" else None))
-        )
-
-        matched_chunks: list[RetrievedKnowledgeChunk] = []
-        citations: list[ChatSourceCitation] = []
-        kb_status = "no_relevant_evidence"
-
-        try:
-            search_res = self.retrieval_service.search_knowledge(rag_query, top_k=20)
-            crop_check = validate_chunks_for_query_crops(rag_query, list(search_res.results))
-            matched_chunks = _prioritize_disease_chunks(
-                crop_check.matched_chunks,
-                disease_name=priority_condition,
-                limit=4,
-            )
-            if matched_chunks:
-                kb_status = "grounded"
-                citations = _build_sources(matched_chunks)
-        except Exception as exc:
-            logger.warning("RAG retrieval during disease detection failed: %s", exc)
-            kb_status = "retrieval_unavailable"
-
-        excerpts = [c.chunk_text.strip()[:450] for c in matched_chunks[:3]]
         sections = _build_8_section_baseline(
             crop_name=crop_name,
             support_tier=support_tier,
             disease_name=disease_name,
             status=status,
-            kb_status=kb_status,
             language=language,
-            matched_chunks=matched_chunks,
             plant_result=plant_result,
             top=top,
             alternatives=alternatives,
@@ -721,11 +497,11 @@ class DiseaseDetectionService:
                     or "No visual symptom cues returned"
                 )
                 status_line = (
-                    f"Crop: {crop_name} (Zero-Shot Visual Screening + NIPHM Advisory Mode — no trained EfficientNet-B0 head exists for {crop_name}). "
+                    f"Crop: {crop_name} (Visual Symptom Screening — no trained EfficientNet-B0 head exists for {crop_name}). "
                     f"BioCLIP zero-shot visual symptom cues from the photo: {cue_summary}. "
                     + (f"Farmer reported symptoms: {observed_symptoms}. " if observed_symptoms else "")
-                    + f"Explain possible {crop_name} problems matching these cues grounded ONLY in the retrieved NIPHM manuals. "
-                    f"Do NOT claim an EfficientNet-B0 disease classification or invent trained model probability percentages or pesticide dosages."
+                    + f"Offer simple preventive guidance matching these cues. "
+                    f"Do NOT claim an EfficientNet-B0 disease classification or invent citations or pesticide dosages."
                 )
 
             weather_line = (
@@ -737,7 +513,6 @@ class DiseaseDetectionService:
             chat_prompt = (
                 f"{status_line}\n"
                 f"Weather context: {weather_line}\n"
-                f"Evidence status: {'GROUNDED NIPHM passages supplied' if kb_status == 'grounded' else 'INSUFFICIENT OFFICIAL EVIDENCE FOUND'}.\n"
                 f"Task: {lang_instruction} Return ONLY a valid JSON object (no markdown outside JSON) with exact keys:\n"
                 f'{{\n'
                 f'  "observed_symptoms": "...",\n'
@@ -746,22 +521,19 @@ class DiseaseDetectionService:
                 f'  "recommended_next_steps": "...",\n'
                 f'  "expert_consultation": "..."\n'
                 f'}}\n\n'
-                f"Strict Grounding & Safety Rules:\n"
-                f"- observed_symptoms: Clearly distinguish what single-photo visual screening can screen vs symptoms described in retrieved NIPHM sources; NEVER claim invisible root/vascular symptoms were seen.\n"
-                f"- contributing_factors: Explain humidity, temperature, moisture, drainage, debris, pest or nutrient factors ONLY as possible factors supported in retrieved sources (never as confirmed cause).\n"
-                f"- preventive_measures: Sanitation, crop rotation, spacing, drainage/irrigation, debris removal, resistant cultivars from NIPHM.\n"
-                f"- recommended_next_steps: Clear numbered sequence 1) Immediate action, 2) Manage affected plants, 3) Monitor next few days, 4) Cultural/biological methods, 5) Chemical management ONLY if explicitly supported in retrieved NIPHM passages with label precautions. Do NOT invent pesticides, dosages, concentrations, or spray intervals.\n"
-                f"- expert_consultation: When to contact KVK / agricultural officer + reminder that AI screening is not laboratory-confirmed.\n"
-                f"- Preserve accurate Latin scientific disease names and exact retrieved product names cleanly."
+                f"Safety Rules:\n"
+                f"- observed_symptoms: Clearly note single-photo visual screening limits.\n"
+                f"- contributing_factors: Mention possible factors cautiously (never confirmed causes).\n"
+                f"- preventive_measures: Sanitation, crop rotation, spacing, drainage, clean seed.\n"
+                f"- recommended_next_steps: Clear numbered sequence prioritizing non-chemical practices; do NOT invent pesticides, dosages, or citations.\n"
+                f"- expert_consultation: Recommend KVK / agricultural officer confirmation."
             )
             try:
-                ai_res = await self.chat_service.generate_grounded_reply(
+                ai_res = await self.chat_service.generate_chat_reply(
                     message=chat_prompt,
-                    top_k=4,
-                    use_rag=(kb_status == "grounded"),
-                    pre_retrieved_chunks=matched_chunks,
-                    pre_kb_status=kb_status,
+                    language=language,
                     max_completion_tokens=4096,
+                    concise=False,
                 )
                 parsed_narratives = _parse_groq_5_narrative_json(ai_res.reply)
                 if parsed_narratives is not None:
@@ -777,19 +549,9 @@ class DiseaseDetectionService:
                     )
                     base_summary = _format_summary_from_8_sections(sections, language)
                 else:
-                    logger.warning(
-                        "Groq 5-narrative JSON parse fell back to baseline sections (crop=%s, status=%s, lang=%s, reply_len=%d).",
-                        crop_name,
-                        status,
-                        language,
-                        len(ai_res.reply or ""),
-                    )
                     base_summary = ai_res.reply or _format_summary_from_8_sections(sections, language)
                 ai_used = True
                 ai_model = ai_res.model
-                if ai_res.sources:
-                    citations = ai_res.sources
-                    kb_status = ai_res.knowledge_base_status
             except GroqServiceError as exc:
                 logger.warning(
                     "Groq explanation skipped/fallback (%s, crop=%s, status=%s, lang=%s): %s",
@@ -803,12 +565,12 @@ class DiseaseDetectionService:
         return DiseaseGuidanceSummary(
             summary=base_summary,
             language=language,
-            rag_grounded=(kb_status == "grounded"),
-            insufficient_evidence=(kb_status != "grounded"),
-            knowledge_base_status=kb_status,
+            rag_grounded=False,
+            insufficient_evidence=False,
+            knowledge_base_status="disabled",
             structured_sections=sections,
-            sources=citations,
-            retrieved_excerpts=excerpts,
+            sources=[],
+            retrieved_excerpts=[],
             ai_explanation_used=ai_used,
             ai_model=ai_model,
         )
@@ -1021,7 +783,7 @@ class DiseaseDetectionService:
                 uncertainty_reasons=["crop_not_supported_by_disease_model"],
                 low_confidence_guidance=(
                     f"Trained EfficientNet-B0 heads cover {supported_str} (and 7 experimental crops); "
-                    f"zero-shot BioCLIP visual cues and verified {identified_crop} NIPHM manuals are used for this advisory."
+                    f"zero-shot BioCLIP visual cues are used for this general {identified_crop} advisory."
                 ),
                 plant_part_hint=plant_part,
                 image_metadata=validated.metadata,
@@ -1032,7 +794,7 @@ class DiseaseDetectionService:
                 weather=weather,
                 agricultural_guidance=guidance,
                 message=(
-                    f"Zero-Shot Visual Screening + NIPHM Advisory generated for {identified_crop} "
+                    f"Zero-Shot Visual Screening Advisory generated for {identified_crop} "
                     f"({'farmer-confirmed' if not bioclip_verified else 'BioCLIP-identified'}).{top_cue_note}"
                 ),
             )

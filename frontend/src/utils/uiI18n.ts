@@ -6,7 +6,6 @@ export interface UiTranslations {
     diagnose: string
     chat: string
     voice: string
-    knowledge: string
     products: string
     farms: string
     settings: string
@@ -55,6 +54,7 @@ export interface UiTranslations {
     network: string
     timeout: string
     unauthorized: string
+    diagnosisUnavailable: string
     generic: string
   }
 }
@@ -66,7 +66,6 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       diagnose: 'Plant Diagnosis',
       chat: 'AI Assistant',
       voice: 'Voice Assistant',
-      knowledge: 'Knowledge Base',
       products: 'Products',
       farms: 'Farm Profile',
       settings: 'Settings',
@@ -80,7 +79,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       titlePrefix: 'Smarter Farming Starts with ',
       titleHighlight: 'Trusted Crop Guidance.',
       subtitle:
-        'Identify crops safely with BioCLIP, detect supported crop diseases, inspect local farm weather, and receive official NIPHM manual recommendations in English, Telugu, or Hindi.',
+        'Get clear farming advice, inspect local farm weather, browse verified agricultural products, and manage your farms in English, Telugu, or Hindi.',
       signInBtn: 'Sign In',
       createAccountBtn: 'Create Farmer Account',
       goDashboardBtn: 'Open My Farm Dashboard',
@@ -124,6 +123,8 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       network: 'Could not reach the KrishiMitra AI server. Please check your connection and try again.',
       timeout: 'The request took too long to finish. Please try again in a moment.',
       unauthorized: 'Your session has expired. Please sign in again to continue.',
+      diagnosisUnavailable:
+        'Image-based plant diagnosis is temporarily unavailable right now. You can still view your saved diagnosis history and ask the AI Assistant for farming guidance.',
       generic: 'Something went wrong while completing this request. Please try again.',
     },
   },
@@ -133,7 +134,6 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       diagnose: 'पौधा व रोग जांच',
       chat: 'AI सहायक',
       voice: 'वॉइस सहायक',
-      knowledge: 'ज्ञान भंडार',
       products: 'उत्पाद',
       farms: 'खेत प्रोफ़ाइल',
       settings: 'सेटिंग्स',
@@ -147,7 +147,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       titlePrefix: 'सही कृषि सलाह से शुरू होती है ',
       titleHighlight: 'बेहतर खेती।',
       subtitle:
-        'BioCLIP से फसल की पहचान करें, समर्थित फसलों में रोग की जांच करें, अपने खेत का लाइव मौसम देखें और अंग्रेज़ी, हिन्दी या तेलुगु में आधिकारिक NIPHM मार्गदर्शन प्राप्त करें।',
+        'अंग्रेज़ी, हिन्दी या तेलुगु में सरल कृषि सलाह पाएं, खेत का लाइव मौसम देखें, सत्यापित कृषि उत्पाद खोजें और अपनी फसल जानकारी सुरक्षित रखें।',
       signInBtn: 'साइन इन करें',
       createAccountBtn: 'नया किसान खाता बनाएं',
       goDashboardBtn: 'मेरा किसान डैशबोर्ड खोलें',
@@ -191,6 +191,8 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       network: 'कृषिमित्र AI सर्वर से संपर्क नहीं हो सका। कृपया कनेक्शन जांच कर पुनः प्रयास करें।',
       timeout: 'सर्वर से उत्तर आने में समय लग गया। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
       unauthorized: 'आपका सत्र समाप्त हो गया है। कृपया दोबारा साइन इन करें।',
+      diagnosisUnavailable:
+        'फोटो-आधारित पौधा जांच अभी अस्थायी रूप से उपलब्ध नहीं है। आप अपना पुराना जांच इतिहास देख सकते हैं और AI सहायक से कृषि सलाह पूछ सकते हैं।',
       generic: 'अनुरोध पूरा करने में समस्या आई। कृपया पुनः प्रयास करें।',
     },
   },
@@ -200,7 +202,6 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       diagnose: 'పంట & తెగులు పరీక్ష',
       chat: 'AI సహాయకుడు',
       voice: 'వాయిస్ సహాయకుడు',
-      knowledge: 'వ్యవసాయ జ్ఞానం',
       products: 'ఉత్పత్తులు',
       farms: 'పొలం వివరాలు',
       settings: 'సెట్టింగ్స్',
@@ -214,7 +215,7 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       titlePrefix: 'సరైన పంట సలహాతో ',
       titleHighlight: 'తెలివైన వ్యవసాయం.',
       subtitle:
-        'BioCLIP ద్వారా పంటను గుర్తించండి, మద్దతు గల పంటలలో తెగుళ్లను పరీక్షించండి, మీ పొలం వాతావరణాన్ని చూడండి మరియు తెలుగు, హిందీ లేదా ఆంగ్లంలో NIPHM మార్గదర్శకాలను పొందండి.',
+        'తెలుగు, హిందీ లేదా ఆంగ్లంలో సులభమైన వ్యవసాయ సలహాలు పొందండి, పొలం వాతావరణాన్ని చూడండి, ధృవీకరించిన ఉత్పత్తులను పరిశీలించండి మరియు మీ పంట వివరాలను నిర్వహించండి.',
       signInBtn: 'సైన్ ఇన్ చేయండి',
       createAccountBtn: 'కొత్త రైతు ఖాతా తెరవండి',
       goDashboardBtn: 'నా పొలం డ్యాష్‌బోర్డ్ తెరవండి',
@@ -258,6 +259,8 @@ export const UI_TEXT: Record<SupportedLanguage, UiTranslations> = {
       network: 'కృషిమిత్ర AI సర్వర్‌కు కనెక్ట్ కాలేకపోయాము. దయచేసి నెట్‌వర్క్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.',
       timeout: 'సర్వర్ స్పందనకు ఎక్కువ సమయం పట్టింది. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.',
       unauthorized: 'మీ సెషన్ గడువు ముగిసింది. కొనసాగడానికి దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.',
+      diagnosisUnavailable:
+        'ఫోటో ఆధారిత పంట పరీక్ష ప్రస్తుతం తాత్కాలికంగా అందుబాటులో లేదు. మీరు మీ పాత పరీక్షల చరిత్రను చూడవచ్చు మరియు AI సహాయకుడిని వ్యవసాయ సలహాలు అడగవచ్చు.',
       generic: 'అభ్యర్థన పూర్తి చేయడంలో సమస్య ఎదురైంది. దయచేసి మళ్లీ ప్రయత్నించండి.',
     },
   },
@@ -272,8 +275,14 @@ export function getFriendlyErrorMessage(
   if (err.isNetworkError || err.errorCode === 'NETWORK_ERROR') return t.network
   if (err.isTimeout || err.errorCode === 'TIMEOUT') return t.timeout
   if (err.status === 401) return t.unauthorized
+  if (
+    err.status === 503 &&
+    (err.errorCode === 'MODEL_NOT_READY' || err.errorCode === 'DISEASE_MODEL_NOT_READY')
+  ) {
+    return t.diagnosisUnavailable
+  }
   const raw = (err.message || '').trim()
-  if (!raw || /^(request failed with status|error code|internal_server_error|500)/i.test(raw)) {
+  if (!raw || /^(request failed with status|error code|internal_server_error|500|503)/i.test(raw)) {
     return t.generic
   }
   return raw

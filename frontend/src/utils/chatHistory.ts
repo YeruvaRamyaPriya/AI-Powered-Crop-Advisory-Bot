@@ -1,8 +1,4 @@
-import type {
-  ChatSourceCitation,
-  KnowledgeBaseStatus,
-  SupportedLanguage,
-} from '../types/api'
+import type { SupportedLanguage } from '../types/api'
 import type { ChatMessageItem } from '../types/app'
 
 export type ChatChannel = 'chat' | 'voice'
@@ -16,10 +12,6 @@ export interface ChatConversationMessageRecord {
   message_text: string
   language: SupportedLanguage | null
   model_name: string | null
-  rag_grounded?: boolean
-  knowledge_base_status?: KnowledgeBaseStatus | null
-  sources?: ChatSourceCitation[]
-  evidence_notice?: string | null
   created_at: string
 }
 
@@ -95,10 +87,6 @@ export function mapConversationMessageToItem(
     timestamp: msg.created_at,
     language: msg.language ?? fallbackLanguage,
     model: msg.model_name ?? undefined,
-    ragGrounded: msg.rag_grounded ?? undefined,
-    knowledgeBaseStatus: msg.knowledge_base_status ?? undefined,
-    sources: Array.isArray(msg.sources) && msg.sources.length > 0 ? msg.sources : undefined,
-    evidenceNotice: msg.evidence_notice ?? undefined,
   }
 }
 

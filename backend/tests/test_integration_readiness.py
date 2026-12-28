@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app, get_cors_allowed_origins
-from app.routes import chat_routes, disease_routes, knowledge_routes, plant_routes
+from app.routes import chat_routes, disease_routes, plant_routes
 
 client = TestClient(app)
 
@@ -15,19 +15,19 @@ def test_all_documented_endpoints_registered_and_singletons_shared():
         ("/api/disease/supported-crops", "get"),
         ("/api/disease/detect", "post"),
         ("/api/chat/message", "post"),
-        ("/api/knowledge/ingest", "post"),
-        ("/api/knowledge/search", "post"),
     ]
     for path, method in expected:
         assert path in openapi_paths and method in openapi_paths[path], (
             f"Missing OpenAPI route {method.upper()} {path}"
         )
 
-    # Verify singletons are reused without duplicate model or FAISS loading
+    # Confirm removed Knowledge Base / RAG endpoints are gone
+    assert "/api/knowledge/ingest" not in openapi_paths
+    assert "/api/knowledge/search" not in openapi_paths
+
+    # Verify singletons are reused without duplicate model loading
     assert disease_routes.plant_identification_service is plant_routes.plant_identification_service
     assert disease_routes.groq_chat_service is chat_routes.groq_chat_service
-    assert chat_routes.groq_chat_service._retrieval_service is knowledge_routes.knowledge_retrieval_service
-    assert disease_routes.disease_detection_service.retrieval_service is knowledge_routes.knowledge_retrieval_service
 
 
 def test_cors_allows_local_vite_and_blocks_wildcard_or_untrusted_origins(monkeypatch):
@@ -141,19 +141,12 @@ def test_lifespan_skips_eager_ai_model_loading_and_caps_cpu_threads(monkeypatch)
 
     monkeypatch.setattr(plant_routes.plant_classifier, "_is_loaded", False)
     monkeypatch.setattr(disease_routes.disease_classifier, "_loaded", False)
-    monkeypatch.setattr(knowledge_routes.knowledge_retrieval_service.embedding_service, "_is_loaded", False)
-    monkeypatch.setattr(knowledge_routes.knowledge_retrieval_service.vector_store, "_is_loaded", False)
 
     def _forbid_preload():
         raise AssertionError("AI model must not be eagerly loaded during FastAPI lifespan startup.")
 
     monkeypatch.setattr(plant_routes.plant_classifier, "load", _forbid_preload)
     monkeypatch.setattr(disease_routes.disease_classifier, "load", _forbid_preload)
-    monkeypatch.setattr(
-        knowledge_routes.knowledge_retrieval_service.embedding_service,
-        "load",
-        _forbid_preload,
-    )
 
     with TestClient(app) as startup_client:
         health = startup_client.get("/health")
@@ -161,8 +154,6 @@ def test_lifespan_skips_eager_ai_model_loading_and_caps_cpu_threads(monkeypatch)
         assert health.json() == {"status": "healthy"}
         assert plant_routes.plant_classifier.is_loaded is False
         assert disease_routes.disease_classifier.is_loaded is False
-        assert knowledge_routes.knowledge_retrieval_service.embedding_service.is_loaded is False
-        assert knowledge_routes.knowledge_retrieval_service.vector_store.is_loaded is False
 
     assert os.environ.get("OMP_NUM_THREADS") == "1"
     assert os.environ.get("MKL_NUM_THREADS") == "1"

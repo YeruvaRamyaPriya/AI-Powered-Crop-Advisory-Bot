@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import {
   Activity,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   CloudRain,
   Droplets,
@@ -214,7 +213,7 @@ export function DashboardPage() {
               Your Smart Farm Command Center
             </h2>
             <p className="max-w-xl text-sm text-mint-100/90">
-              Run plant species checks, view calibrated disease screenings with NIPHM guidance, monitor
+              Run plant species checks, view calibrated disease screenings, monitor
               local farm weather, and revisit past crop reports anytime.
             </p>
           </div>
@@ -273,22 +272,6 @@ export function DashboardPage() {
               </h3>
               <p className="mt-1 text-xs text-charcoal-500 dark:text-emerald-200/70">
                 Ask farming questions in EN / हिन्दी / తెలుగు
-              </p>
-            </div>
-          </Card>
-        </Link>
-
-        <Link to="/knowledge">
-          <Card hoverable className="h-full space-y-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mint-100 text-forest-800 dark:bg-forest-900/70 dark:text-mint-300">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-sm font-bold text-charcoal-900 dark:text-white">
-                {t.nav.knowledge}
-              </h3>
-              <p className="mt-1 text-xs text-charcoal-500 dark:text-emerald-200/70">
-                82 official NIPHM crop IPM manuals
               </p>
             </div>
           </Card>

@@ -1,14 +1,11 @@
 import { useState } from 'react'
-import { AlertTriangle, Bot, Check, Copy, ShieldCheck, User } from 'lucide-react'
+import { Bot, Check, Copy, User } from 'lucide-react'
 import type { ChatMessageItem } from '../types/app'
 import { formatRelativeTime } from '../utils/formatters'
-import { SourceCitationList } from './SourceCitationList'
-import { Badge } from './ui/Badge'
 
 function renderFormattedText(content: string) {
   const lines = content.split('\n')
   return lines.map((line, i) => {
-    // Simple bold rendering for **text**
     const parts = line.split(/(\*\*[^*]+\*\*)/g).map((part, j) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
@@ -66,47 +63,8 @@ export function ChatBubble({ message }: { message: ChatMessageItem }) {
                 : 'rounded-tl-md border border-[#DCE7DD] bg-white text-charcoal-900 dark:border-emerald-950 dark:bg-[#111c16] dark:text-emerald-50'
           }`}
         >
-          {!isUser && !message.error && (
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              {message.ragGrounded ? (
-                <Badge variant="green" className="py-0 text-[10px]">
-                  <ShieldCheck className="h-3 w-3" />
-                  RAG Grounded
-                </Badge>
-              ) : message.knowledgeBaseStatus === 'no_relevant_evidence' ? (
-                <Badge variant="amber" className="py-0 text-[10px]">
-                  <AlertTriangle className="h-3 w-3" />
-                  No Direct KB Evidence
-                </Badge>
-              ) : message.knowledgeBaseStatus === 'retrieval_unavailable' ? (
-                <Badge variant="amber" className="py-0 text-[10px]">
-                  Retrieval Unavailable
-                </Badge>
-              ) : message.knowledgeBaseStatus === 'disabled' ? (
-                <Badge variant="slate" className="py-0 text-[10px]">
-                  RAG Disabled
-                </Badge>
-              ) : null}
-              {message.model && (
-                <span className="text-[10px] font-medium text-charcoal-400 dark:text-emerald-200/50">
-                  {message.model}
-                </span>
-              )}
-            </div>
-          )}
-
           <div className="whitespace-pre-wrap break-words">{renderFormattedText(message.content)}</div>
-
-          {!isUser && message.evidenceNotice && (
-            <p className="mt-2.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/35 dark:text-amber-200">
-              {message.evidenceNotice}
-            </p>
-          )}
         </div>
-
-        {!isUser && message.sources && message.sources.length > 0 && (
-          <SourceCitationList sources={message.sources} />
-        )}
 
         <div
           className={`flex items-center gap-2 px-1 text-[11px] text-charcoal-400 dark:text-emerald-200/50 ${

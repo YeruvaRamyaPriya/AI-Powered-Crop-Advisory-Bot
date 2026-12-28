@@ -41,8 +41,6 @@ export function ChatPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [input, setInput] = useState('')
-  const [useRag, setUseRag] = useState(settings.useRagByDefault)
-  const [topK, setTopK] = useState(settings.defaultTopK)
   const [isSending, setIsSending] = useState(false)
   const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null)
 
@@ -100,8 +98,7 @@ export function ChatPage() {
     try {
       const response = await sendChatMessage({
         message: trimmed,
-        top_k: topK,
-        use_rag: useRag,
+        language: activeLang,
       })
 
       const assistantEntry = addChatMessage({
@@ -109,10 +106,6 @@ export function ChatPage() {
         content: response.reply,
         language: activeLang,
         model: response.model,
-        ragGrounded: response.rag_grounded,
-        knowledgeBaseStatus: response.knowledge_base_status,
-        sources: response.sources,
-        evidenceNotice: response.evidence_notice,
       })
 
       if (isAuthenticated) {
@@ -126,10 +119,6 @@ export function ChatPage() {
             content: response.reply,
             language: activeLang,
             model: response.model,
-            ragGrounded: response.rag_grounded,
-            knowledgeBaseStatus: response.knowledge_base_status,
-            sources: response.sources,
-            evidenceNotice: response.evidence_notice,
           }).catch(() => {
             showToast('Reply shown, but failed to save to chat history.', 'info')
           })
@@ -183,7 +172,7 @@ export function ChatPage() {
             </h2>
             <p className="flex items-center gap-1.5 text-[11px] text-charcoal-500 dark:text-emerald-200/70">
               <ShieldCheck className="h-3.5 w-3.5 text-leaf-600 dark:text-mint-300" />
-              Groq LLM · {useRag ? `RAG Grounded (top ${topK})` : 'RAG Disabled'}
+              English · हिन्दी · తెలుగు
             </p>
           </div>
         </div>
@@ -337,11 +326,7 @@ export function ChatPage() {
                 </div>
                 <div className="flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-[#DCE7DD] bg-mint-50/60 px-4 py-3 text-sm text-charcoal-600 dark:border-emerald-950 dark:bg-[#0e1913] dark:text-emerald-200">
                   <Loader2 className="h-4 w-4 animate-spin text-forest-700 dark:text-mint-300" />
-                  <span>
-                    {useRag
-                      ? 'Searching knowledge base and generating grounded reply…'
-                      : 'Generating reply…'}
-                  </span>
+                  <span>Generating reply…</span>
                 </div>
               </div>
             )}
@@ -394,33 +379,6 @@ export function ChatPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-charcoal-500 dark:text-emerald-200/60">
             <span>{langConfig.languageHint}</span>
-            <div className="flex items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={useRag}
-                  onChange={(e) => setUseRag(e.target.checked)}
-                  className="rounded border-[#CBD8CD] text-forest-800"
-                />
-                <span>Use RAG</span>
-              </label>
-              {useRag && (
-                <label className="inline-flex items-center gap-1">
-                  <span>Passages:</span>
-                  <select
-                    value={topK}
-                    onChange={(e) => setTopK(Number(e.target.value))}
-                    className="rounded border border-[#CBD8CD] bg-white px-1.5 py-0.5 text-[11px] dark:border-emerald-900 dark:bg-[#111c16]"
-                  >
-                    {[2, 4, 6, 8].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
           </div>
         </div>
       </form>

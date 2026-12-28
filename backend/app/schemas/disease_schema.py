@@ -107,9 +107,9 @@ class StructuredDiseaseGuidance(BaseModel):
 class DiseaseGuidanceSummary(BaseModel):
     summary: str
     language: Literal["en", "hi", "te"] = "en"
-    rag_grounded: bool
+    rag_grounded: bool = False
     insufficient_evidence: bool = False
-    knowledge_base_status: str
+    knowledge_base_status: str = "disabled"
     structured_sections: Optional[StructuredDiseaseGuidance] = None
     sources: list[ChatSourceCitation] = Field(default_factory=list)
     retrieved_excerpts: list[str] = Field(default_factory=list)

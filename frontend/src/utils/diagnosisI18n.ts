@@ -38,11 +38,11 @@ export const DIAGNOSIS_I18N: Record<SupportedLanguage, DiagnosisUiStrings> = {
     resumeLabel: 'Resume',
     weatherUnavailableBadge: 'Weather information unavailable',
     insufficientEvidenceBanner:
-      'Insufficient matching official NIPHM guidance was found for this exact condition. Treat non-chemical guidance below cautiously and verify with your local KVK.',
+      'Guidance below is general preventive advice only. Verify specific treatments with your local KVK.',
     followUpHeading: 'Ask a Follow-up Question About This Diagnosis',
     followUpPlaceholder: 'Ask about symptoms, preventive care, or next steps in English…',
     followUpSend: 'Ask Assistant',
-    followUpHint: 'Replies use the 82-manual NIPHM RAG index in English and never invent chemical dosages.',
+    followUpHint: 'Replies are concise practical guidance in English and never invent chemical dosages.',
     followUpPrompts: [
       'What early field symptoms distinguish this disease from similar spots?',
       'Which cultural and biological controls are safest first steps?',
@@ -83,11 +83,11 @@ export const DIAGNOSIS_I18N: Record<SupportedLanguage, DiagnosisUiStrings> = {
     resumeLabel: 'जारी रखें',
     weatherUnavailableBadge: 'मौसम की जानकारी उपलब्ध नहीं है',
     insufficientEvidenceBanner:
-      'इस समस्या के लिए पर्याप्त आधिकारिक NIPHM दस्तावेज़ नहीं मिले। बिना स्थानीय KVK की सलाह के रासायनिक दवा या खुराक का उपयोग न करें।',
+      'नीचे दी गई सलाह केवल सामान्य रोकथाम के लिए है। बिना स्थानीय KVK की सलाह के रासायनिक दवा या खुराक का उपयोग न करें।',
     followUpHeading: 'इस जांच के बारे में आगे का प्रश्न पूछें',
     followUpPlaceholder: 'लक्षण, जैविक उपाय या अगले कदम हिन्दी में पूछें…',
     followUpSend: 'प्रश्न पूछें',
-    followUpHint: 'उत्तर 82 आधिकारिक NIPHM मैनुअल पर आधारित होंगे और बिना प्रमाण के रसायन नहीं सुझाए जाएंगे।',
+    followUpHint: 'उत्तर हिन्दी में सरल व्यावहारिक सलाह के रूप में मिलेंगे और बिना प्रमाण के रसायन नहीं सुझाए जाएंगे।',
     followUpPrompts: [
       'खेत में इस रोग के शुरुआती लक्षण कैसे पहचानें?',
       'सबसे पहले कौन-से गैर-रासायनिक और जैविक उपाय सुरक्षित हैं?',
@@ -128,11 +128,11 @@ export const DIAGNOSIS_I18N: Record<SupportedLanguage, DiagnosisUiStrings> = {
     resumeLabel: 'కొనసాగించండి',
     weatherUnavailableBadge: 'వాతావరణ సమాచారం అందుబాటులో లేదు',
     insufficientEvidenceBanner:
-      'ఈ సమస్యకు సంబంధించిన తగిన అధికారిక NIPHM ఆధారాలు లభించలేదు. KVK అధికారి సలహా లేకుండా రసాయన మందులు వాడకండి.',
+      'కింది సలహా సాధారణ నివారణ కోసం మాత్రమే. KVK అధికారి సలహా లేకుండా రసాయన మందులు వాడకండి.',
     followUpHeading: 'ఈ నిర్ధారణపై తదుపరి ప్రశ్న అడగండి',
     followUpPlaceholder: 'లక్షణాలు, నివారణ పద్ధతులు లేదా తదుపరి చర్యల గురించి తెలుగులో అడగండి…',
     followUpSend: 'ప్రశ్న అడగండి',
-    followUpHint: 'సమాధానాలు 82 NIPHM పత్రాల ఆధారంగా తెలుగులో వస్తాయి; నిర్ధారించని రసాయన మోతాదులు ఇవ్వబడవు.',
+    followUpHint: 'సమాధానాలు తెలుగులో సులభమైన సలహాలుగా వస్తాయి; నిర్ధారించని రసాయన మోతాదులు ఇవ్వబడవు.',
     followUpPrompts: [
       'పొలంలో ఈ తెగులు ప్రారంభ లక్షణాలను ఎలా గుర్తించాలి?',
       'మొదటగా పాటించాల్సిన సురక్షితమైన సహజ మరియు జీవ నియంత్రణ పద్ధతులు ఏవి?',

@@ -90,41 +90,11 @@ test('mapConversationMessageToItem and duplicate merging preserve Unicode and me
   assert.equal(mapped.language, 'te')
   assert.equal(mapped.model, 'llama-3.3-70b-versatile')
 
-  const withRag = mapConversationMessageToItem(
-    {
-      id: '43',
-      conversation_id: '7',
-      sender: 'assistant',
-      message_text: 'Grounded answer',
-      language: 'en',
-      model_name: 'llama-3.3-70b-versatile',
-      rag_grounded: true,
-      knowledge_base_status: 'grounded',
-      sources: [
-        {
-          document_title: 'NIPHM Tomato IPM',
-          source_organization: 'NIPHM',
-          page_number: 18,
-          source_url: 'https://niphm.gov.in/IPMPackages/Tomato.pdf',
-          similarity_score: 0.89,
-        },
-      ],
-      evidence_notice: 'Verified from institutional manual.',
-      created_at: '2026-12-27T07:12:00+00:00',
-    },
-    'en',
-  )
-  assert.equal(withRag.ragGrounded, true)
-  assert.equal(withRag.knowledgeBaseStatus, 'grounded')
-  assert.equal(withRag.sources?.length, 1)
-  assert.equal(withRag.sources?.[0].page_number, 18)
-  assert.equal(withRag.evidenceNotice, 'Verified from institutional manual.')
-
   const list1 = mergeChatMessageWithoutDuplicate([], mapped)
   assert.equal(list1.length, 1)
 
-  const updated = mergeChatMessageWithoutDuplicate(list1, { ...mapped, ragGrounded: true })
+  const updated = mergeChatMessageWithoutDuplicate(list1, { ...mapped, model: 'groq-updated' })
   assert.equal(updated.length, 1)
-  assert.equal(updated[0].ragGrounded, true)
+  assert.equal(updated[0].model, 'groq-updated')
   assert.equal(updated[0].content, 'టొమాటో ఆకులపై మచ్చలు తొలగించండి.')
 })

@@ -9,7 +9,6 @@ from app.ai_models.disease_classifier import (
 )
 from app.ai_models.plant_classifier import ModelNotIntegratedError
 from app.routes.chat_routes import groq_chat_service
-from app.routes.knowledge_routes import knowledge_retrieval_service
 from app.routes.plant_routes import plant_identification_service
 from app.schemas.disease_schema import (
     DiseaseDetectResponse,
@@ -30,7 +29,6 @@ weather_service = WeatherService()
 disease_detection_service = DiseaseDetectionService(
     plant_identification_service=plant_identification_service,
     disease_classifier=disease_classifier,
-    retrieval_service=knowledge_retrieval_service,
     chat_service=groq_chat_service,
     weather_service=weather_service,
 )
@@ -62,7 +60,7 @@ def get_supported_crops():
     description=(
         "Validates the uploaded image, runs BioCLIP species identification first, confirms "
         "ready_for_disease_detection is true, restricts disease classification strictly to the "
-        "verified crop's trained classes, and retrieves crop-grounded IPM guidance from RAG."
+        "verified crop's trained classes, and provides structured multilingual preventive guidance."
     ),
 )
 async def detect_plant_disease(
@@ -84,7 +82,7 @@ async def detect_plant_disease(
     ),
     observed_symptoms: Optional[str] = Form(
         None,
-        description="Optional farmer-observed symptom notes (e.g., 'white powdery spots on leaf') used to refine RAG and zero-shot advisory",
+        description="Optional farmer-observed symptom notes (e.g., 'white powdery spots on leaf') used to refine advisory",
     ),
 ):
     try:

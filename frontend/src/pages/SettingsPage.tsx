@@ -249,11 +249,6 @@ export function SettingsPage() {
               title: 'Weather & crop reminders (UI preview)',
               desc: 'Reserved for future backend weather integration.',
             },
-            {
-              key: 'knowledgeUpdates' as const,
-              title: 'Knowledge base updates (UI preview)',
-              desc: 'Reserved for notifications when new ICAR/KVK PDFs are indexed.',
-            },
           ].map((item) => (
             <label
               key={item.key}

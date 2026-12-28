@@ -7,7 +7,6 @@ import { ChatPage } from './pages/ChatPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DiagnosePage } from './pages/DiagnosePage'
 import { FarmProfilePage } from './pages/FarmProfilePage'
-import { KnowledgePage } from './pages/KnowledgePage'
 import { LandingPage } from './pages/LandingPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -68,16 +67,6 @@ export function App() {
           <ProtectedRoute>
             <AppLayout>
               <VoiceAssistantPage />
-            </AppLayout>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/knowledge"
-        element={
-          <ProtectedRoute>
-            <AppLayout>
-              <KnowledgePage />
             </AppLayout>
           </ProtectedRoute>
         }

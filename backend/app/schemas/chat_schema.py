@@ -10,16 +10,6 @@ class ChatMessageRequest(BaseModel):
         description="Farmer question in English, Hindi, or Telugu.",
         examples=["How can I protect my tomato plants from pests?"],
     )
-    top_k: int = Field(
-        default=4,
-        ge=1,
-        le=10,
-        description="Maximum number of knowledge-base passages to retrieve for grounding.",
-    )
-    use_rag: bool = Field(
-        default=True,
-        description="Whether to retrieve grounding passages from the ingested FAISS knowledge base.",
-    )
     language: Optional[Literal["en", "hi", "te"]] = Field(
         default=None,
         description="Optional explicit response language (en, hi, or te). Defaults to matching the farmer message.",
@@ -35,6 +25,8 @@ class ChatMessageRequest(BaseModel):
 
 
 class ChatSourceCitation(BaseModel):
+    """Preserved solely for backward compatibility with existing MySQL chat_messages / diagnoses rows."""
+
     document_title: str
     source_organization: Optional[str] = None
     page_number: int = Field(..., ge=1)
@@ -46,15 +38,6 @@ class ChatMessageResponse(BaseModel):
     success: bool = True
     reply: str
     model: str
-    rag_grounded: bool = False
-    knowledge_base_status: Literal[
-        "grounded",
-        "no_relevant_evidence",
-        "retrieval_unavailable",
-        "disabled",
-    ] = "no_relevant_evidence"
-    sources: list[ChatSourceCitation] = Field(default_factory=list)
-    evidence_notice: Optional[str] = None
 
 
 class ChatErrorResponse(BaseModel):

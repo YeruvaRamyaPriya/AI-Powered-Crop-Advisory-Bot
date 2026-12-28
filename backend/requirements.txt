@@ -9,10 +9,6 @@ PyMySQL==1.2.4
 cryptography==51.0.1
 pillow==13.0.0
 groq==1.7.0
-pymupdf==2.3
-sentence-transformers==6.3.0
-faiss-cpu==1.16.1
-tiktoken==0.14.0
 
 # BioCLIP plant species identification & disease classification.
 # Pin CPU-only wheels on Linux (Render) to avoid downloading large CUDA builds,

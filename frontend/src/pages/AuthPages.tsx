@@ -61,7 +61,7 @@ function AuthShell({
           </h2>
           <p className="text-sm leading-relaxed text-mint-100/90">
             Save your farm profiles, track crop disease screenings over time, receive local weather
-            observations, and consult NIPHM crop manuals in English, తెలుగు, or हिन्दी.
+            observations, and get farming guidance in English, తెలుగు, or हिन्दी.
           </p>
         </div>
       </div>

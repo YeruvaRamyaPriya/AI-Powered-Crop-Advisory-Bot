@@ -155,11 +155,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                     AI Agricultural Chat
                   </Link>
                 </li>
-                <li>
-                  <Link to="/knowledge" className="hover:text-forest-800 dark:hover:text-mint-300">
-                    Knowledge Base (RAG)
-                  </Link>
-                </li>
               </ul>
             </div>
             <div>
@@ -202,7 +197,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           </div>
           <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#E6EFE7] pt-6 text-xs text-charcoal-500 sm:flex-row dark:border-emerald-950 dark:text-emerald-200/60">
             <p>© {new Date().getFullYear()} KrishiMitra AI. All rights reserved.</p>
-            <p>Supports English, हिन्दी & తెలుగు · Powered by FastAPI, BioCLIP & RAG</p>
+            <p>Supports English, हिन्दी & తెలుగు · Powered by FastAPI, BioCLIP & Groq</p>
           </div>
         </div>
       </footer>

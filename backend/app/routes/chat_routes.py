@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.db.mysql import MySQLDatabaseError, get_db
 from app.routes.auth_routes import get_current_user
-from app.routes.knowledge_routes import knowledge_retrieval_service
 from app.schemas.auth_schema import UserProfileResponse
 from app.schemas.chat_schema import (
     ChatConversationCreateRequest,
@@ -23,8 +22,7 @@ from app.services.groq_service import GroqChatService, GroqServiceError
 
 router = APIRouter(prefix="/api/chat", tags=["Agricultural Chatbot"])
 
-# Share the existing Phase 1 retrieval service instance (no duplicate model/FAISS loading)
-groq_chat_service = GroqChatService(retrieval_service=knowledge_retrieval_service)
+groq_chat_service = GroqChatService()
 
 
 @router.post(
@@ -38,30 +36,22 @@ groq_chat_service = GroqChatService(retrieval_service=knowledge_retrieval_servic
         503: {"model": ChatErrorResponse, "description": "Groq API key missing or service unconfigured"},
         504: {"model": ChatErrorResponse, "description": "Groq request timeout"},
     },
-    summary="Ask KrishiMitra AI agricultural assistant (RAG-grounded)",
+    summary="Ask KrishiMitra AI agricultural assistant (Groq-powered)",
     description=(
-        "Retrieves relevant agricultural passages from the FAISS knowledge base using "
-        "intfloat/multilingual-e5-small and quality filtering, then sends retrieved evidence "
-        "with source metadata to the Groq LLM to generate a grounded response supporting "
-        "English, Hindi, and Telugu."
+        "Answers farmer questions directly using Groq LLM in English, Hindi, or Telugu "
+        "with concise, practical agricultural guidance."
     ),
 )
 async def send_chat_message(payload: ChatMessageRequest):
     try:
-        result = await groq_chat_service.generate_grounded_reply(
+        result = await groq_chat_service.generate_chat_reply(
             message=payload.message,
-            top_k=payload.top_k,
-            use_rag=payload.use_rag,
             language=payload.language,
         )
         return ChatMessageResponse(
             success=True,
             reply=result.reply,
             model=result.model,
-            rag_grounded=result.rag_grounded,
-            knowledge_base_status=result.knowledge_base_status,
-            sources=result.sources,
-            evidence_notice=result.evidence_notice,
         )
     except GroqServiceError as exc:
         return JSONResponse(

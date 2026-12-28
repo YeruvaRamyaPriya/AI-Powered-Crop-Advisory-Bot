@@ -2,8 +2,6 @@ import { apiClient, normalizeApiError } from './apiClient'
 import type {
   ChatMessageRequest,
   ChatMessageResponse,
-  ChatSourceCitation,
-  KnowledgeBaseStatus,
   SupportedLanguage,
 } from '../types/api'
 import type {
@@ -28,18 +26,13 @@ export interface AddChatConversationMessagePayload {
   message_text: string
   language?: SupportedLanguage
   model_name?: string | null
-  rag_grounded?: boolean
-  knowledge_base_status?: KnowledgeBaseStatus | null
-  sources?: ChatSourceCitation[] | null
-  evidence_notice?: string | null
 }
 
 export async function sendChatMessage(payload: ChatMessageRequest): Promise<ChatMessageResponse> {
   try {
     const response = await apiClient.post<ChatMessageResponse>('/api/chat/message', {
       message: payload.message.trim(),
-      top_k: payload.top_k ?? 4,
-      use_rag: payload.use_rag ?? true,
+      ...(payload.language ? { language: payload.language } : {}),
     })
     return response.data
   } catch (error) {

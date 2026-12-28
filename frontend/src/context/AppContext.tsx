@@ -38,9 +38,7 @@ import {
   type UserProfile,
 } from '../services'
 import type {
-  ChatSourceCitation,
   DiseaseDetectResponse,
-  KnowledgeBaseStatus,
   SupportedLanguage,
 } from '../types/api'
 import type {
@@ -72,12 +70,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifications: {
     diagnosisAlerts: true,
     weatherAdvisories: true,
-    knowledgeUpdates: true,
     soundEffects: false,
   },
   defaultPlantPart: 'unknown',
-  defaultTopK: 4,
-  useRagByDefault: true,
   voiceAutoSpeak: true,
   voiceMuted: false,
 }
@@ -140,10 +135,6 @@ interface PersistMessageParams {
   content: string
   language: SupportedLanguage
   model?: string
-  ragGrounded?: boolean
-  knowledgeBaseStatus?: KnowledgeBaseStatus
-  sources?: ChatSourceCitation[]
-  evidenceNotice?: string | null
 }
 
 interface PersistMessageResult {
@@ -709,20 +700,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         message_text: params.content,
         language: params.language,
         model_name: params.model ?? null,
-        rag_grounded: params.ragGrounded ?? false,
-        knowledge_base_status: params.knowledgeBaseStatus ?? null,
-        sources: params.sources ?? null,
-        evidence_notice: params.evidenceNotice ?? null,
       })
 
-      const mappedItem: ChatMessageItem = {
-        ...mapConversationMessageToItem(savedMsg, params.language),
-        ragGrounded: savedMsg.rag_grounded ?? params.ragGrounded,
-        knowledgeBaseStatus: savedMsg.knowledge_base_status ?? params.knowledgeBaseStatus,
-        sources:
-          savedMsg.sources && savedMsg.sources.length > 0 ? savedMsg.sources : params.sources,
-        evidenceNotice: savedMsg.evidence_notice ?? params.evidenceNotice,
-      }
+      const mappedItem: ChatMessageItem = mapConversationMessageToItem(savedMsg, params.language)
 
       setMessages((prev) => {
         if (params.tempId) {

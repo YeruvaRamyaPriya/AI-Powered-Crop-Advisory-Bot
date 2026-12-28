@@ -19,7 +19,7 @@ export const LANGUAGE_OPTIONS: Record<SupportedLanguage, LanguageOption> = {
     placeholder: 'Ask about crop care, pests, irrigation, soil health, or disease prevention…',
     welcomeTitle: 'How can I help with your farm today?',
     welcomeSubtitle:
-      'Ask in English, Hindi, or Telugu. Replies are grounded in your ingested agricultural knowledge base whenever relevant evidence is found.',
+      'Ask in English, Hindi, or Telugu for clear, concise practical farming guidance.',
     languageHint: 'Type in English — the Groq backend responds in the language of your question.',
     suggestions: [
       'How can I manage early blight in tomato using preventive methods?',

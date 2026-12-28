@@ -113,8 +113,7 @@ export interface ApiErrorResponse {
 // --- Chat ---
 export interface ChatMessageRequest {
   message: string
-  top_k?: number
-  use_rag?: boolean
+  language?: SupportedLanguage
 }
 
 export interface ChatSourceCitation {
@@ -125,20 +124,10 @@ export interface ChatSourceCitation {
   similarity_score: number
 }
 
-export type KnowledgeBaseStatus =
-  | 'grounded'
-  | 'no_relevant_evidence'
-  | 'retrieval_unavailable'
-  | 'disabled'
-
 export interface ChatMessageResponse {
   success: boolean
   reply: string
   model: string
-  rag_grounded: boolean
-  knowledge_base_status: KnowledgeBaseStatus
-  sources: ChatSourceCitation[]
-  evidence_notice?: string | null
 }
 
 // --- Disease ---
@@ -303,38 +292,6 @@ export interface SupportedCropClass {
 export interface SupportedCropsResponse {
   model_info: DiseaseModelInfo
   classes_by_crop: Record<string, SupportedCropClass[]>
-}
-
-// --- Knowledge RAG ---
-export interface KnowledgeSearchRequest {
-  query: string
-  top_k?: number
-}
-
-export interface RetrievedKnowledgeChunk {
-  chunk_text: string
-  document_title: string
-  document_name: string
-  page_number: number
-  chunk_index: number
-  similarity_score: number
-  ranking_score?: number | null
-  content_category?: string | null
-  quality_status?: string | null
-  source_organization?: string | null
-  publication_date?: string | null
-  source_url?: string | null
-  provenance_notice: string
-}
-
-export interface KnowledgeSearchResponse {
-  success: boolean
-  query: string
-  top_k: number
-  total_results: number
-  results: RetrievedKnowledgeChunk[]
-  embedding_model: string
-  message: string
 }
 
 export interface HealthResponse {

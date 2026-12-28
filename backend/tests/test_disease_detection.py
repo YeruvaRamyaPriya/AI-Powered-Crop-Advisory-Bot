@@ -15,7 +15,7 @@ from app.ai_models.disease_classifier import (
 )
 from app.ai_models.plant_classifier import BasePlantClassifier, ClassificationOutput
 from app.main import app
-from app.routes import disease_routes, knowledge_routes
+from app.routes import disease_routes
 from app.schemas.disease_schema import DiseaseCandidate, DiseaseModelInfo
 from app.schemas.plant_schema import ModelMetadata, PlantPredictionCandidate
 from app.services.disease_detection_service import DiseaseDetectionService
@@ -216,7 +216,6 @@ def test_low_confidence_bioclip_blocks_disease_detection():
     disease_routes.disease_detection_service = DiseaseDetectionService(
         plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=False)),
         disease_classifier=stub_dis,
-        retrieval_service=knowledge_routes.knowledge_retrieval_service,
     )
     try:
         res = client.post(
@@ -236,13 +235,12 @@ def test_low_confidence_bioclip_blocks_disease_detection():
 
 
 
-def test_unsupported_crop_is_rejected_safely_with_crop_specific_rag():
+def test_unsupported_crop_is_rejected_safely_with_disabled_rag():
     orig_svc = disease_routes.disease_detection_service
     stub_dis = _StubDiseaseClassifier()
     disease_routes.disease_detection_service = DiseaseDetectionService(
         plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Rice", confident=True)),
         disease_classifier=stub_dis,
-        retrieval_service=knowledge_routes.knowledge_retrieval_service,
     )
     try:
         res = client.post(
@@ -258,16 +256,16 @@ def test_unsupported_crop_is_rejected_safely_with_crop_specific_rag():
         assert body["disease_detection_executed"] is False
         assert body["predicted_disease"] is None
         assert "crop_not_supported_by_disease_model" in body["uncertainty_reasons"]
-        # RAG must still serve Rice documentation only, never Tomato/Potato/Maize
         ag = body["agricultural_guidance"]
-        if ag["rag_grounded"]:
-            assert all("Rice" in s["document_title"] for s in ag["sources"])
+        assert ag["rag_grounded"] is False
+        assert ag["knowledge_base_status"] == "disabled"
+        assert ag["sources"] == []
     finally:
         disease_routes.disease_detection_service = orig_svc
 
 
 
-def test_supported_crop_prediction_rag_and_optional_groq(monkeypatch):
+def test_supported_crop_prediction_and_optional_groq(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "dummy-test-key")
     captured = []
 
@@ -276,19 +274,17 @@ def test_supported_crop_prediction_rag_and_optional_groq(monkeypatch):
             captured.append(kwargs["messages"][1]["content"])
             return SimpleNamespace(
                 model="llama-3.3-70b-versatile",
-                choices=[SimpleNamespace(message=SimpleNamespace(content="Non-chemical preventive Tomato guidance grounded in NIPHM."))],
+                choices=[SimpleNamespace(message=SimpleNamespace(content="Non-chemical preventive Tomato guidance."))],
             )
 
     orig_svc = disease_routes.disease_detection_service
     stub_dis = _StubDiseaseClassifier(top1_conf=0.91, top2_conf=0.06, is_healthy=False)
     mock_chat = GroqChatService(
         client_factory=lambda _k: SimpleNamespace(chat=SimpleNamespace(completions=_MockCompletions())),
-        retrieval_service=knowledge_routes.knowledge_retrieval_service,
     )
     disease_routes.disease_detection_service = DiseaseDetectionService(
         plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
         disease_classifier=stub_dis,
-        retrieval_service=knowledge_routes.knowledge_retrieval_service,
         chat_service=mock_chat,
     )
     try:
@@ -305,11 +301,11 @@ def test_supported_crop_prediction_rag_and_optional_groq(monkeypatch):
         assert body["predicted_disease"]["crop"] == "Tomato"
         assert body["predicted_disease"]["disease_name"] == "Early Blight"
         ag = body["agricultural_guidance"]
-        assert ag["rag_grounded"] is True
+        assert ag["rag_grounded"] is False
+        assert ag["knowledge_base_status"] == "disabled"
         assert ag["ai_explanation_used"] is True
-        assert len(ag["sources"]) >= 1
-        assert all("Tomato" in s["document_title"] for s in ag["sources"])
-        assert "Do NOT invent pesticides" in captured[-1]
+        assert ag["sources"] == []
+        assert "do NOT invent pesticides" in captured[-1]
     finally:
         disease_routes.disease_detection_service = orig_svc
 
@@ -322,7 +318,6 @@ def test_uncertain_disease_and_model_not_ready_handling():
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.48, top2_conf=0.40),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         res_unc = client.post(
             "/api/disease/detect",
@@ -339,7 +334,6 @@ def test_uncertain_disease_and_model_not_ready_handling():
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Potato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.95, top2_conf=0.03, is_healthy=True),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         res_hl = client.post(
             "/api/disease/detect",
@@ -352,7 +346,6 @@ def test_uncertain_disease_and_model_not_ready_handling():
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(loaded=False),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         res_503 = client.post(
             "/api/disease/detect",
@@ -413,7 +406,6 @@ def test_real_checkpoint_predicts_heldout_test_samples_and_grounds_rag():
                 disease_routes.disease_detection_service = DiseaseDetectionService(
                     plant_identification_service=PlantIdentificationService(_StubPlantClassifier(crop_name, confident=True)),
                     disease_classifier=clf,
-                    retrieval_service=knowledge_routes.knowledge_retrieval_service,
                 )
                 res = client.post(
                     "/api/disease/detect",
@@ -427,9 +419,9 @@ def test_real_checkpoint_predicts_heldout_test_samples_and_grounds_rag():
                 assert body["predicted_disease"]["crop"] == crop_name
                 assert all(c["crop"] == crop_name for c in body["alternative_diseases"])
                 ag = body["agricultural_guidance"]
-                assert ag["rag_grounded"] is True
-                assert len(ag["sources"]) >= 1
-                assert all(crop_name.lower() in s["document_title"].lower() for s in ag["sources"])
+                assert ag["rag_grounded"] is False
+                assert ag["knowledge_base_status"] == "disabled"
+                assert ag["sources"] == []
                 if body["predicted_disease"]["disease_name"] == expected_disease:
                     correct_count += 1
             assert correct_count >= 4, f"Expected >=4/5 on held-out {cls_key}, got {correct_count}"
@@ -495,7 +487,6 @@ def test_phase5_ood_uncertainty_and_unsupported_bioclip_crop():
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.92, top2_conf=0.05, is_ood=True),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         res = client.post(
             "/api/disease/detect",
@@ -516,7 +507,6 @@ def test_phase5_ood_uncertainty_and_unsupported_bioclip_crop():
             disease_routes.disease_detection_service = DiseaseDetectionService(
                 plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Mango", confident=True)),
                 disease_classifier=clf,
-                retrieval_service=knowledge_routes.knowledge_retrieval_service,
             )
             res_unsup = client.post(
                 "/api/disease/detect",
@@ -534,7 +524,6 @@ def test_phase5_ood_uncertainty_and_unsupported_bioclip_crop():
             disease_routes.disease_detection_service = DiseaseDetectionService(
                 plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Cotton", confident=True)),
                 disease_classifier=clf,
-                retrieval_service=knowledge_routes.knowledge_retrieval_service,
             )
             blank_buf = BytesIO()
             Image.new("RGB", (224, 224), color=(205, 205, 205)).save(blank_buf, format="JPEG")
@@ -586,7 +575,6 @@ def test_phase5_multicrop_heldout_images_and_rag_grounding():
             disease_routes.disease_detection_service = DiseaseDetectionService(
                 plant_identification_service=PlantIdentificationService(_StubPlantClassifier(crop_name, confident=True)),
                 disease_classifier=clf,
-                retrieval_service=knowledge_routes.knowledge_retrieval_service,
             )
             sample = samples[0]
             res = client.post(
@@ -606,9 +594,9 @@ def test_phase5_multicrop_heldout_images_and_rag_grounding():
             if expect_healthy and body["status"] != "uncertain_disease":
                 assert body["status"] == "healthy_detected"
             ag = body["agricultural_guidance"]
-            assert ag["rag_grounded"] is True, f"Expected RAG grounded guidance for {crop_name}"
-            assert len(ag["sources"]) >= 1
-            assert all(rag_token in s["document_title"].lower() for s in ag["sources"])
+            assert ag["rag_grounded"] is False
+            assert ag["knowledge_base_status"] == "disabled"
+            assert ag["sources"] == []
     finally:
         disease_routes.disease_detection_service = orig_svc
 
@@ -659,7 +647,6 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.65, top2_conf=0.20, crop_tier="supported"),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
             weather_service=WeatherService(json_fetcher=lambda _u, _p: (_ for _ in ()).throw(RuntimeError("offline"))),
         )
         res_sup = client.post(
@@ -676,12 +663,13 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         sec_hi = b_sup["agricultural_guidance"]["structured_sections"]
         assert sec_hi is not None and len(sec_hi) == 8
         assert "Weather information unavailable" in sec_hi["weather_observations"]
-        assert len(b_sup["agricultural_guidance"]["sources"]) >= 1
+        assert b_sup["agricultural_guidance"]["rag_grounded"] is False
+        assert b_sup["agricultural_guidance"]["knowledge_base_status"] == "disabled"
+        assert b_sup["agricultural_guidance"]["sources"] == []
 
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Potato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.65, top2_conf=0.20, crop_tier="experimental"),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         res_exp = client.post(
             "/api/disease/detect",
@@ -698,12 +686,10 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         # 2. Groq structured 8-section generation in Telugu + live WeatherService readings
         mock_chat = GroqChatService(
             client_factory=lambda _k: SimpleNamespace(chat=SimpleNamespace(completions=_StructuredCompletions())),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.91, top2_conf=0.05, crop_tier="supported"),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
             chat_service=mock_chat,
             weather_service=WeatherService(json_fetcher=_mock_weather_fetch),
         )
@@ -719,7 +705,8 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         assert b_te["weather"]["relative_humidity_pct"] == 78.0
         ag_te = b_te["agricultural_guidance"]
         assert ag_te["language"] == "te"
-        assert ag_te["rag_grounded"] is True
+        assert ag_te["rag_grounded"] is False
+        assert ag_te["knowledge_base_status"] == "disabled"
         assert ag_te["ai_explanation_used"] is True
         sec = ag_te["structured_sections"]
         assert set(sec.keys()) == {
@@ -736,9 +723,8 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         assert "Early Blight" in sec["possible_disease"]
         assert "30.2°C" in sec["weather_observations"] and "78%" in sec["weather_observations"]
         assert "KVK" in sec["expert_consultation"]
-        assert len(ag_te["sources"]) >= 1
-        assert all("Tomato" in s["document_title"] for s in ag_te["sources"])
-        assert "Do NOT invent pesticides" in captured_prompts[-1]
+        assert ag_te["sources"] == []
+        assert "do NOT invent pesticides" in captured_prompts[-1]
 
         # 3. Groq rate limit triggers safe localized 8-section fallback without failing diagnosis
         from groq import RateLimitError
@@ -756,12 +742,10 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
                     )
                 )
             ),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
         )
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.91, top2_conf=0.05),
-            retrieval_service=knowledge_routes.knowledge_retrieval_service,
             chat_service=rate_chat,
         )
         res_rl = client.post(
@@ -774,13 +758,10 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         assert ag_rl["ai_explanation_used"] is False
         assert ag_rl["structured_sections"] is not None and len(ag_rl["structured_sections"]) == 8
 
-        # 4. Insufficient evidence fallback cleanly marks insufficient_evidence=True
+        # 4. RAG is disabled cleanly: rag_grounded=False, knowledge_base_status="disabled", sources=[]
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.91, top2_conf=0.05),
-            retrieval_service=SimpleNamespace(
-                search_knowledge=lambda q, top_k=5: SimpleNamespace(results=[])
-            ),
         )
         res_no_ev = client.post(
             "/api/disease/detect",
@@ -790,27 +771,20 @@ def test_experimental_tier_enforces_stricter_thresholds_and_structured_multiling
         assert res_no_ev.status_code == 200
         ag_no = res_no_ev.json()["agricultural_guidance"]
         assert ag_no["rag_grounded"] is False
-        assert ag_no["insufficient_evidence"] is True
+        assert ag_no["knowledge_base_status"] == "disabled"
+        assert ag_no["insufficient_evidence"] is False
         assert ag_no["sources"] == []
     finally:
         disease_routes.disease_detection_service = orig_svc
 
 
-def test_unsupported_and_uncertain_crop_tiers_and_wide_rag_pool():
-    seen_top_k: list[int] = []
-
-    class _RecordingRetriever:
-        def search_knowledge(self, query: str, top_k: int = 5):
-            seen_top_k.append(top_k)
-            return SimpleNamespace(results=[])
-
+def test_unsupported_and_uncertain_crop_tiers_and_safe_localized_fallback():
     orig_svc = disease_routes.disease_detection_service
     try:
         # 1. Unsupported crop (Mango) must report crop_support_tier == "unsupported"
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Mango", confident=True)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.90, top2_conf=0.05),
-            retrieval_service=_RecordingRetriever(),
         )
         res_unsup = client.post(
             "/api/disease/detect",
@@ -822,13 +796,13 @@ def test_unsupported_and_uncertain_crop_tiers_and_wide_rag_pool():
         assert b_unsup["status"] == "unsupported_crop"
         assert b_unsup["disease_detection_executed"] is False
         assert b_unsup["crop_support_tier"] == "unsupported"
-        assert seen_top_k and seen_top_k[-1] >= 15
+        assert b_unsup["agricultural_guidance"]["rag_grounded"] is False
+        assert b_unsup["agricultural_guidance"]["knowledge_base_status"] == "disabled"
 
         # 2. Uncertain plant ID must not leak crop_support_tier="supported"
         disease_routes.disease_detection_service = DiseaseDetectionService(
             plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=False)),
             disease_classifier=_StubDiseaseClassifier(top1_conf=0.90, top2_conf=0.05),
-            retrieval_service=_RecordingRetriever(),
         )
         res_unc = client.post(
             "/api/disease/detect",
@@ -847,7 +821,6 @@ def test_unsupported_and_uncertain_crop_tiers_and_wide_rag_pool():
             disease_routes.disease_detection_service = DiseaseDetectionService(
                 plant_identification_service=PlantIdentificationService(_StubPlantClassifier("Tomato", confident=True)),
                 disease_classifier=_StubDiseaseClassifier(top1_conf=0.92, top2_conf=0.04),
-                retrieval_service=_RecordingRetriever(),
             )
             res_l = client.post(
                 "/api/disease/detect",
@@ -857,7 +830,8 @@ def test_unsupported_and_uncertain_crop_tiers_and_wide_rag_pool():
             assert res_l.status_code == 200
             ag = res_l.json()["agricultural_guidance"]
             assert ag["language"] == lang_code
-            assert ag["insufficient_evidence"] is True
+            assert ag["rag_grounded"] is False
+            assert ag["knowledge_base_status"] == "disabled"
             assert ag["structured_sections"] is not None
             assert len(ag["structured_sections"]) == 8
             assert "KVK" in ag["structured_sections"]["recommended_next_steps"]

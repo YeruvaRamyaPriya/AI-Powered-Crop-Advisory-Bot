@@ -303,7 +303,7 @@ export function DiagnosePage() {
         result.status === 'healthy_detected'
           ? 'Analysis complete: foliage appears healthy.'
           : result.advisory_mode
-            ? 'Zero-shot BioCLIP screening and NIPHM advisory complete.'
+            ? 'Visual screening and preventive advisory complete.'
             : 'Disease screening complete.',
         result.status === 'healthy_detected' || result.advisory_mode ? 'success' : 'info',
       )
@@ -522,7 +522,7 @@ export function DiagnosePage() {
                   ))}
                 </optgroup>
               )}
-              <optgroup label="Zero-Shot + NIPHM Screening (18)">
+              <optgroup label="Visual Symptom Screening (18)">
                 {BIOCLIP_CROP_CATALOG.filter(
                   (c) =>
                     !supportedCropNames.includes(c.plantName) &&
@@ -541,7 +541,7 @@ export function DiagnosePage() {
                 htmlFor="observed-symptoms-input"
                 className="block text-xs font-semibold text-charcoal-700 dark:text-emerald-100"
               >
-                Observed symptoms (optional — refines BioCLIP + NIPHM advice)
+                Observed symptoms (optional — refines advisory)
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_SYMPTOM_CHIPS.map((chip) => {
@@ -602,7 +602,7 @@ export function DiagnosePage() {
                   disabled={isBusy}
                   className="rounded border-[#CBD8CD] text-forest-800"
                 />
-                <span>Retrieve RAG-grounded agricultural guidance & references</span>
+                <span>Include structured preventive agricultural guidance</span>
               </label>
               <label className="flex cursor-pointer items-center gap-2.5 text-xs text-charcoal-600 dark:text-emerald-200/80">
                 <input
@@ -770,7 +770,7 @@ export function DiagnosePage() {
             {cropKnownUnsupported && (
               <p className="rounded-xl border border-emerald-200 bg-mint-50/70 px-3 py-2 text-xs leading-relaxed text-charcoal-700 dark:border-emerald-900 dark:bg-emerald-950/35 dark:text-emerald-200">
                 <strong>{identifiedPlantName}</strong> uses{' '}
-                <strong>Zero-Shot BioCLIP Visual Screening + NIPHM Advisory</strong> for symptom
+                <strong>Zero-Shot BioCLIP Visual Screening</strong> for symptom
                 cues and 8-section management recommendations.
               </p>
             )}
@@ -859,7 +859,7 @@ export function DiagnosePage() {
                 {unsupportedCropNames.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="font-semibold text-forest-700 dark:text-mint-300">
-                      Zero-Shot + NIPHM Screening ({unsupportedCropNames.length})
+                      Visual Symptom Screening ({unsupportedCropNames.length})
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {unsupportedCropNames.map((crop) => (
@@ -1046,7 +1046,7 @@ export function DiagnosePage() {
                           ))}
                         </optgroup>
                       )}
-                      <optgroup label="Zero-Shot + NIPHM Screening (18)">
+                      <optgroup label="Visual Symptom Screening (18)">
                         {BIOCLIP_CROP_CATALOG.filter(
                           (c) =>
                             !supportedCropNames.includes(c.plantName) &&
@@ -1080,7 +1080,7 @@ export function DiagnosePage() {
                 Running crop-conditioned disease detection…
               </p>
               <p className="max-w-sm text-xs text-charcoal-500 dark:text-emerald-200/70">
-                Checking trained classes for {confirmedCropSelection || identifiedPlantName || 'selected crop'} and retrieving NIPHM RAG guidance.
+                Checking trained classes for {confirmedCropSelection || identifiedPlantName || 'selected crop'} and preparing preventive guidance.
               </p>
             </Card>
           )}
