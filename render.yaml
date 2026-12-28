@@ -1,4 +1,6 @@
+
 services:
+  # BACKEND
   - type: web
     name: krishimitra-ai-backend
     runtime: python
@@ -26,11 +28,8 @@ services:
         value: "false"
       - key: MALLOC_ARENA_MAX
         value: "2"
-services:
-  - type: web
-    name: krishimitra-ai-backend
-    # All your existing backend configuration
 
+  # FRONTEND
   - type: web
     name: krishimitra-ai-frontend
     runtime: static
