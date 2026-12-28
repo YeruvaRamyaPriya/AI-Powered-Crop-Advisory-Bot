@@ -3,7 +3,7 @@ import type { HealthResponse } from '../types/api'
 
 export async function checkBackendHealth(): Promise<HealthResponse> {
   try {
-    const response = await apiClient.get<HealthResponse>('/health', { timeout: 6000 })
+    const response = await apiClient.get<HealthResponse>('/health', { timeout: 30000 })
     return response.data
   } catch (error) {
     throw normalizeApiError(error)

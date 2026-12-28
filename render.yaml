@@ -12,6 +12,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: LOW_MEMORY_MODE
+        value: "true"
       - key: PYTHON_VERSION
         value: "3.11.9"
       - key: OMP_NUM_THREADS

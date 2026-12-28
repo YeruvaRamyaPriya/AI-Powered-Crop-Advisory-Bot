@@ -7,6 +7,7 @@ from app.ai_models.plant_classifier import (
     BioCLIPPlantClassifier,
     ModelNotIntegratedError,
 )
+from app.runtime_config import is_low_memory_mode
 from app.schemas.plant_schema import (
     ImageQualityDiagnostics,
     PlantIdentificationResponse,
@@ -129,6 +130,16 @@ class PlantIdentificationService:
         thresholds = self.get_thresholds()
 
         if not self.classifier.is_loaded:
+            if is_low_memory_mode():
+                raise ModelNotIntegratedError(
+                    message=(
+                        model_info.load_error
+                        or "BioCLIP plant identification is temporarily disabled in low-memory mode "
+                        "(LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                    ),
+                    image_metadata=validated.metadata,
+                    model_info=model_info,
+                )
             load_fn = getattr(self.classifier, "load", None)
             if callable(load_fn) and model_info.load_error is None:
                 load_fn()

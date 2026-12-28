@@ -19,6 +19,7 @@ from groq import (
 
 from app.rag.crop_relevance import detect_crops_in_text, validate_chunks_for_query_crops
 from app.rag.retrieval_service import KnowledgeRetrievalService
+from app.runtime_config import is_low_memory_mode
 from app.schemas.chat_schema import ChatSourceCitation
 from app.schemas.knowledge_schema import RetrievedKnowledgeChunk
 
@@ -32,6 +33,7 @@ KRISHIMITRA_SYSTEM_PROMPT = """You are KrishiMitra AI, an intelligent, trustwort
 Core Responsibilities:
 - Answer agricultural questions clearly about crop cultivation, irrigation, soil health, pests, and plant diseases.
 - Support English, Hindi, and Telugu cleanly. Always respond in the SAME language the farmer uses (English, Hindi, or Telugu), using simple, farmer-friendly wording.
+- Keep normal chatbot answers concise (normally 2–3 short sentences) with simple practical agricultural recommendations and important safety precautions.
 - When retrieved knowledge-base excerpts are supplied, ground your answer in those passages and cite only the exact Document Title, Source Institution, Page Number, and Source URL provided. Even if excerpts are in English and the farmer asked in Hindi or Telugu, explain the advice clearly in the farmer's language while preserving the exact source metadata.
 - Prefer preventive, cultural, mechanical, and biological control approaches when supported by retrieved sources.
 - When the farmer's crop name, growth stage, region, or visible symptoms are unclear, ask concise clarifying questions.
@@ -86,12 +88,31 @@ def _build_sources(chunks: list[RetrievedKnowledgeChunk]) -> list[ChatSourceCita
     return citations
 
 
+_CHAT_LANGUAGE_DIRECTIVES = {
+    "en": "Respond strictly in simple, clear English.",
+    "hi": "Respond strictly in simple, clear Hindi using Devanagari script.",
+    "te": "Respond strictly in simple, clear Telugu using Telugu script.",
+}
+
+
 def _format_rag_user_prompt(
     user_message: str,
     retrieved_chunks: list[RetrievedKnowledgeChunk],
     kb_status: str,
     missing_crops: tuple[str, ...] = (),
+    language: Optional[str] = None,
+    concise_mode: bool = True,
 ) -> str:
+    lang_rule = _CHAT_LANGUAGE_DIRECTIVES.get(
+        (language or "").strip().lower(),
+        "Respond strictly in the SAME language as the farmer's question (English, Hindi, or Telugu).",
+    )
+    concise_rule = (
+        " Keep your reply concise (normally 2-3 sentences) with simple practical advice and key precaution."
+        if concise_mode
+        else ""
+    )
+
     if kb_status == "grounded" and retrieved_chunks:
         passage_blocks: list[str] = []
         for idx, chunk in enumerate(retrieved_chunks, start=1):
@@ -110,9 +131,9 @@ def _format_rag_user_prompt(
         return (
             f"RETRIEVED AGRICULTURAL KNOWLEDGE BASE CONTEXT (status: grounded):\n"
             f"{context_text}\n\n"
-            f"INSTRUCTIONS: Answer the farmer's question below in the farmer's language, "
-            f"grounded in the retrieved passages above. Cite only the retrieved document title, "
-            f"institution, page number(s), and URL. Do not invent pesticide dosages or unsupported claims.\n\n"
+            f"INSTRUCTIONS: {lang_rule} Ground your answer in the retrieved passages above. "
+            f"Cite only the retrieved document title, institution, page number(s), and URL. "
+            f"Do not invent pesticide dosages or unsupported claims.{concise_rule}\n\n"
             f"FARMER QUESTION:\n{user_message}"
         )
 
@@ -120,11 +141,11 @@ def _format_rag_user_prompt(
         return (
             f"KNOWLEDGE BASE CONTEXT STATUS: RETRIEVAL_UNAVAILABLE\n"
             f"The agricultural knowledge base could not be searched right now.\n"
-            f"INSTRUCTIONS: Clearly inform the farmer in their language that official institutional "
+            f"INSTRUCTIONS: {lang_rule} Clearly inform the farmer that official institutional "
             f"knowledge-base evidence could not be retrieved right now (do NOT pretend this answer is "
-            f"verified by ICAR or NIPHM). Provide only clearly labelled general, unverified guidance "
-            f"without inventing pesticide names or dosages, and recommend consulting a local "
-            f"agricultural officer or KVK.\n\n"
+            f"verified by ICAR or NIPHM, and do NOT invent citations or URLs). Provide only clearly "
+            f"labelled general, unverified guidance without inventing pesticide names or dosages, and "
+            f"recommend consulting a local agricultural officer or KVK.{concise_rule}\n\n"
             f"FARMER QUESTION:\n{user_message}"
         )
 
@@ -132,9 +153,9 @@ def _format_rag_user_prompt(
         return (
             f"KNOWLEDGE BASE CONTEXT STATUS: DISABLED_FOR_REQUEST\n"
             f"Retrieval was skipped for this request.\n"
-            f"INSTRUCTIONS: Answer in the farmer's language, clearly label any advice as general, "
-            f"unverified guidance (not ICAR/NIPHM verified), never invent pesticides or dosages, "
-            f"and recommend consulting a local agricultural officer or KVK.\n\n"
+            f"INSTRUCTIONS: {lang_rule} Clearly label any advice as general, unverified guidance "
+            f"(not ICAR/NIPHM verified), never invent citations, pesticides, or dosages, and recommend "
+            f"consulting a local agricultural officer or KVK.{concise_rule}\n\n"
             f"FARMER QUESTION:\n{user_message}"
         )
 
@@ -146,11 +167,11 @@ def _format_rag_user_prompt(
     return (
         f"KNOWLEDGE BASE CONTEXT STATUS: NO_RELEVANT_EVIDENCE_FOUND\n"
         f"No sufficiently relevant passages were found in the ingested agricultural knowledge base{crop_note}\n"
-        f"INSTRUCTIONS: Clearly state in the farmer's language that the knowledge base does not "
-        f"yet contain sufficient supporting institutional information for this query (do NOT pretend it "
-        f"is verified by ICAR or NIPHM and do NOT invent or cite any other crop's manual). You may offer "
-        f"brief preventive advice ONLY if clearly labelled as general, unverified guidance without inventing "
-        f"pesticide names or dosages, and recommend consulting a local agricultural officer or KVK.\n\n"
+        f"INSTRUCTIONS: {lang_rule} Clearly state that the knowledge base does not yet contain "
+        f"sufficient supporting institutional information for this query (do NOT pretend it is "
+        f"verified by ICAR or NIPHM and do NOT invent or cite any other crop's manual). Offer only "
+        f"brief preventive advice clearly labelled as general, unverified guidance without inventing "
+        f"pesticide names or dosages, and recommend consulting a local agricultural officer or KVK.{concise_rule}\n\n"
         f"FARMER QUESTION:\n{user_message}"
     )
 
@@ -216,6 +237,7 @@ class GroqChatService:
         pre_kb_status: str | None = None,
         missing_crops_override: tuple[str, ...] = (),
         max_completion_tokens: int = 1800,
+        language: Optional[str] = None,
     ) -> ChatGenerationResult:
         cleaned_message = (message or "").strip()
         if not cleaned_message:
@@ -249,53 +271,65 @@ class GroqChatService:
                     "and is not verified by ICAR or NIPHM."
                 )
         elif use_rag:
-            retriever = self._get_retrieval_service()
-            if retriever is None:
+            if is_low_memory_mode():
+                # Skip local E5 + FAISS loading in low-memory mode so Groq chat stays online safely.
                 kb_status = "retrieval_unavailable"
+                retrieved_chunks = []
+                citations = []
                 evidence_notice = (
-                    "Knowledge base retrieval service is not attached. Response reflects general, "
-                    "unverified agricultural guidance only and is not verified by ICAR or NIPHM."
+                    "Agricultural document retrieval (RAG) is temporarily unavailable in low-memory "
+                    "mode. This answer is general, unverified guidance generated without local "
+                    "institutional documents and is not verified by ICAR or NIPHM. Consult your "
+                    "local KVK or agricultural officer before applying treatments."
                 )
             else:
-                try:
-                    search_res = retriever.search_knowledge(cleaned_message, top_k=top_k)
-                    raw_results = list(search_res.results)
-                    # Deterministic crop-relevance check even when custom/stub retrievers are used
-                    crop_check = validate_chunks_for_query_crops(cleaned_message, raw_results)
-                    retrieved_chunks = crop_check.matched_chunks
-                    query_crops = tuple(sorted(detect_crops_in_text(cleaned_message)))
-                    if retrieved_chunks:
-                        kb_status = "grounded"
-                        citations = _build_sources(retrieved_chunks)
-                        evidence_notice = (
-                            "Grounded in retrieved passages from the ingested knowledge base. "
-                            "Verify specific chemical recommendations with a local agricultural officer before application."
-                        )
-                    else:
-                        kb_status = "no_relevant_evidence"
-                        missing_crops = query_crops
-                        if query_crops:
-                            crops_str = ", ".join(c.replace("_", " ") for c in query_crops)
-                            evidence_notice = (
-                                f"The ingested knowledge base does not yet contain relevant official "
-                                f"information for the requested crop(s) ({crops_str}). Response reflects "
-                                "general, unverified guidance only and is not verified by ICAR or NIPHM."
-                            )
-                        else:
-                            evidence_notice = (
-                                "The ingested knowledge base did not contain sufficiently relevant supporting "
-                                "evidence for this query. Response reflects general, unverified guidance only "
-                                "and is not verified by ICAR or NIPHM."
-                            )
-                except Exception as exc:
-                    logger.warning("RAG retrieval error during chat (%s).", type(exc).__name__)
+                retriever = self._get_retrieval_service()
+                if retriever is None:
                     kb_status = "retrieval_unavailable"
-                    retrieved_chunks = []
-                    citations = []
                     evidence_notice = (
-                        "Knowledge base retrieval encountered an error. Response reflects general, "
+                        "Knowledge base retrieval service is not attached. Response reflects general, "
                         "unverified agricultural guidance only and is not verified by ICAR or NIPHM."
                     )
+                else:
+                    try:
+                        search_res = retriever.search_knowledge(cleaned_message, top_k=top_k)
+                        raw_results = list(search_res.results)
+                        # Deterministic crop-relevance check even when custom/stub retrievers are used
+                        crop_check = validate_chunks_for_query_crops(cleaned_message, raw_results)
+                        retrieved_chunks = crop_check.matched_chunks
+                        query_crops = tuple(sorted(detect_crops_in_text(cleaned_message)))
+                        if retrieved_chunks:
+                            kb_status = "grounded"
+                            citations = _build_sources(retrieved_chunks)
+                            evidence_notice = (
+                                "Grounded in retrieved passages from the ingested knowledge base. "
+                                "Verify specific chemical recommendations with a local agricultural officer before application."
+                            )
+                        else:
+                            kb_status = "no_relevant_evidence"
+                            missing_crops = query_crops
+                            if query_crops:
+                                crops_str = ", ".join(c.replace("_", " ") for c in query_crops)
+                                evidence_notice = (
+                                    f"The ingested knowledge base does not yet contain relevant official "
+                                    f"information for the requested crop(s) ({crops_str}). Response reflects "
+                                    "general, unverified guidance only and is not verified by ICAR or NIPHM."
+                                )
+                            else:
+                                evidence_notice = (
+                                    "The ingested knowledge base did not contain sufficiently relevant supporting "
+                                    "evidence for this query. Response reflects general, unverified guidance only "
+                                    "and is not verified by ICAR or NIPHM."
+                                )
+                    except Exception as exc:
+                        logger.warning("RAG retrieval error during chat (%s).", type(exc).__name__)
+                        kb_status = "retrieval_unavailable"
+                        retrieved_chunks = []
+                        citations = []
+                        evidence_notice = (
+                            "Knowledge base retrieval encountered an error. Response reflects general, "
+                            "unverified agricultural guidance only and is not verified by ICAR or NIPHM."
+                        )
 
         model = self.get_model_name()
         client = self._get_client()
@@ -304,6 +338,8 @@ class GroqChatService:
             retrieved_chunks,
             kb_status,
             missing_crops=missing_crops,
+            language=language,
+            concise_mode=(pre_kb_status is None),
         )
 
         try:

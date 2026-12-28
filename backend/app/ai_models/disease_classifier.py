@@ -13,6 +13,7 @@ from typing import Any, Optional
 
 from PIL import Image, ImageOps
 
+from app.runtime_config import is_low_memory_mode
 from app.schemas.disease_schema import DiseaseCandidate, DiseaseModelInfo
 
 logger = logging.getLogger(__name__)
@@ -295,6 +296,14 @@ class TorchvisionDiseaseClassifier(BaseDiseaseClassifier):
         with self._lock:
             if self.is_loaded:
                 return True
+
+            if is_low_memory_mode():
+                self._load_error = (
+                    "Disease classification model (EfficientNet-B0) is temporarily disabled in "
+                    "low-memory mode (LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                )
+                self._loaded = False
+                return False
 
             ckpt = None
 

@@ -20,6 +20,10 @@ class ChatMessageRequest(BaseModel):
         default=True,
         description="Whether to retrieve grounding passages from the ingested FAISS knowledge base.",
     )
+    language: Optional[Literal["en", "hi", "te"]] = Field(
+        default=None,
+        description="Optional explicit response language (en, hi, or te). Defaults to matching the farmer message.",
+    )
 
     @field_validator("message")
     @classmethod

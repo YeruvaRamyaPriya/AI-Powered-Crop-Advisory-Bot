@@ -10,6 +10,7 @@ from typing import Any
 
 from PIL import Image
 
+from app.runtime_config import is_low_memory_mode
 from app.schemas.plant_schema import ImageMetadata, ModelMetadata, PlantPredictionCandidate
 
 logger = logging.getLogger(__name__)
@@ -417,6 +418,14 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
             if self._is_loaded:
                 return True
 
+            if is_low_memory_mode():
+                self._load_error = (
+                    "BioCLIP plant identification is temporarily disabled in low-memory mode "
+                    "(LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                )
+                self._is_loaded = False
+                return False
+
             try:
                 import open_clip
                 import torch
@@ -543,11 +552,11 @@ class BioCLIPPlantClassifier(BasePlantClassifier):
         image: Image.Image,
         top_k: int = 3,
     ) -> list[SymptomCueOutput]:
-        """Run zero-shot visual symptom/condition cue screening via loaded BioCLIP."""
+        """Run zero-shot visual symptom/condition cue screening via already-loaded BioCLIP."""
         with self._lock:
+            # Never auto-reload BioCLIP here; avoids reloading ~1 GB alongside EfficientNet-B0.
             if not self._is_loaded or self._model is None:
-                if not self.load():
-                    return []
+                return []
             torch = self._torch
             torch_device = torch.device(self._device_name)
             if self._symptom_cue_embeddings is None:

@@ -7,6 +7,8 @@ from typing import Any
 
 import numpy as np
 
+from app.runtime_config import is_low_memory_mode
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_EMBEDDING_MODEL_ID = os.getenv("RAG_EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
@@ -115,6 +117,14 @@ class MultilingualE5EmbeddingService(BaseEmbeddingService):
         with self._lock:
             if self._is_loaded and self._model is not None:
                 return True
+            if is_low_memory_mode():
+                self._model = None
+                self._is_loaded = False
+                self._load_error = (
+                    "Local RAG embedding model (multilingual-e5-small) is temporarily disabled "
+                    "in low-memory mode (LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                )
+                return False
             try:
                 from sentence_transformers import SentenceTransformer
 

@@ -14,6 +14,7 @@ from app.ai_models.disease_classifier import (
 )
 from app.rag.crop_relevance import validate_chunks_for_query_crops
 from app.rag.retrieval_service import KnowledgeRetrievalService
+from app.runtime_config import is_low_memory_mode
 from app.schemas.chat_schema import ChatSourceCitation
 from app.schemas.disease_schema import (
     DiseaseCandidate,
@@ -909,28 +910,41 @@ class DiseaseDetectionService:
             identified_crop = normalized_confirmed
             crop_identification_source = "farmer_confirmed"
             bioclip_verified = False
-      # Free BioCLIP from RAM before loading EfficientNet-B0 to stay under Render's 512 MB limit
-        plant_clf = getattr(self.plant_identification_service, "classifier", None)
-        unload_plant_fn = getattr(plant_clf, "unload", None)
-        if callable(unload_plant_fn) and getattr(plant_clf, "is_loaded", False):
-            unload_plant_fn()
-
-
 
         # 4. Lazily load and require loaded disease classifier weights
         if not self.disease_classifier.is_loaded:
-            if disease_model_info.load_error is None:
+            if not is_low_memory_mode() and disease_model_info.load_error is None:
                 self.disease_classifier.load()
                 disease_model_info = self.disease_classifier.get_model_info()
 
         if not self.disease_classifier.is_loaded:
             raise DiseaseModelNotReadyError(
-                message=disease_model_info.load_error or "Disease classifier weights are not loaded.",
+                message=(
+                    disease_model_info.load_error
+                    or (
+                        "Disease classification model (EfficientNet-B0) is temporarily disabled in "
+                        "low-memory mode (LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM."
+                        if is_low_memory_mode()
+                        else "Disease classifier weights are not loaded."
+                    )
+                ),
                 model_info=disease_model_info,
                 image_metadata=validated.metadata,
                 plant_identification=plant_result,
                 identified_crop=identified_crop,
             )
+
+        # Free BioCLIP before EfficientNet-B0 inference ONLY for trained crops; keep it loaded
+        # for unsupported crops so zero-shot symptom cues never trigger a costly reload.
+        resolve_fn = getattr(self.disease_classifier, "resolve_supported_crop", None)
+        is_trained_crop = (
+            resolve_fn(identified_crop) is not None if callable(resolve_fn) else True
+        )
+        if is_trained_crop:
+            plant_clf = getattr(self.plant_identification_service, "classifier", None)
+            unload_plant_fn = getattr(plant_clf, "unload", None)
+            if callable(unload_plant_fn) and getattr(plant_clf, "is_loaded", False):
+                unload_plant_fn()
 
         # 5. Reject crops outside the trained disease head safely (never predict wrong crop diseases)
         try:

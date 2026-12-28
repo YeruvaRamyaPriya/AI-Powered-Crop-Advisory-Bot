@@ -12,9 +12,11 @@ from app.rag.crop_relevance import (
 from app.rag.document_loader import extract_pdf_from_bytes
 from app.rag.embedding_service import (
     BaseEmbeddingService,
+    EmbeddingModelError,
     MultilingualE5EmbeddingService,
 )
 from app.rag.quality_filter import classify_chunk_quality
+from app.runtime_config import is_low_memory_mode
 from app.rag.text_chunker import (
     DEFAULT_CHUNK_OVERLAP_TOKENS,
     DEFAULT_CHUNK_SIZE_TOKENS,
@@ -83,6 +85,12 @@ class KnowledgeRetrievalService:
         publication_date: str | None = None,
         source_url: str | None = None,
     ) -> KnowledgeIngestResponse:
+        if is_low_memory_mode() and not self.embedding_service.is_loaded:
+            raise EmbeddingModelError(
+                "PDF ingestion is temporarily disabled in low-memory mode "
+                "(LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM.",
+                error_code="EMBEDDING_MODEL_NOT_READY",
+            )
         filename = Path(file.filename or "document.pdf").name if file and file.filename else "document.pdf"
         raw_bytes = await file.read() if file else b""
 
@@ -192,6 +200,12 @@ class KnowledgeRetrievalService:
         apply_crop_validation: bool = True,
     ) -> KnowledgeSearchResponse:
         cleaned_query = (query or "").strip()
+        if is_low_memory_mode() and not self.embedding_service.is_loaded:
+            raise EmbeddingModelError(
+                "Local RAG search is temporarily disabled in low-memory mode "
+                "(LOW_MEMORY_MODE=true) to keep the server stable within 512 MB RAM.",
+                error_code="EMBEDDING_MODEL_NOT_READY",
+            )
         if self.vector_store.total_vectors == 0:
             return KnowledgeSearchResponse(
                 success=True,

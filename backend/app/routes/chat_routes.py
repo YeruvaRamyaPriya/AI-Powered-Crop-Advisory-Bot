@@ -52,6 +52,7 @@ async def send_chat_message(payload: ChatMessageRequest):
             message=payload.message,
             top_k=payload.top_k,
             use_rag=payload.use_rag,
+            language=payload.language,
         )
         return ChatMessageResponse(
             success=True,
