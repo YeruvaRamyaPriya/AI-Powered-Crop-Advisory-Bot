@@ -569,3 +569,66 @@ def test_diagnosis_migration_dry_run_idempotency_and_legacy_preservation(
     conn = sqlite3.connect(str(sample_sqlite))
     assert conn.execute("SELECT COUNT(*) FROM diagnosis_history").fetchone()[0] == 2
     conn.close()
+
+
+def test_missing_image_file_sets_has_image_false_and_blocks_traversal(isolated_sqlite_and_mysql):
+    _, uploads_dir, track_email = isolated_sqlite_and_mysql
+    client = TestClient(app)
+    tag = uuid.uuid4().hex[:8]
+    auth = _signup(client, track_email(f"missimg.{tag}@example.com"), "Missing Image Farmer", "")
+    headers = {"Authorization": f"Bearer {auth['access_token']}"}
+
+    saved = client.post(
+        "/api/history",
+        headers=headers,
+        json={
+            "filename": "ephemeral.jpg",
+            "image_data_base64": _make_jpeg_data_url(),
+            "report": _sample_full_report(),
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    rec_id = saved.json()["id"]
+    assert saved.json()["has_image"] is True
+
+    # Simulate ephemeral filesystem loss (file removed after redeploy, DB row preserved)
+    session = SessionLocal()
+    try:
+        rec = session.query(DiagnosisRecord).filter(DiagnosisRecord.diagnosis_id == int(rec_id)).first()
+        assert rec is not None and rec.image_url
+        stored_rel = rec.image_url
+        stored_file = uploads_dir / stored_rel
+        assert stored_file.is_file()
+        stored_file.unlink()
+    finally:
+        session.close()
+
+    # History list & detail must report has_image=False, image_url=None (no dashboard 404 spam)
+    listed = client.get("/api/history", headers=headers).json()["items"]
+    assert len(listed) == 1
+    assert listed[0]["id"] == rec_id
+    assert listed[0]["has_image"] is False
+    assert listed[0]["image_url"] is None
+
+    detail = client.get(f"/api/history/{rec_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["has_image"] is False
+    assert detail.json()["image_url"] is None
+
+    # Direct image endpoint still returns clean 404 for genuinely missing image
+    img_res = client.get(f"/api/history/{rec_id}/image", headers=headers)
+    assert img_res.status_code == 404
+    assert img_res.json()["detail"]["error"] == "history_image_not_found"
+
+    # Path traversal outside uploads_root is rejected safely
+    session = SessionLocal()
+    try:
+        rec = session.query(DiagnosisRecord).filter(DiagnosisRecord.diagnosis_id == int(rec_id)).first()
+        assert rec is not None
+        rec.image_url = "../outside_secret.jpg"
+        session.commit()
+    finally:
+        session.close()
+
+    assert client.get(f"/api/history/{rec_id}/image", headers=headers).status_code == 404
+    assert client.get(f"/api/history/{rec_id}", headers=headers).json()["has_image"] is False

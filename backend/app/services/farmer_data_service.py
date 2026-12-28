@@ -386,11 +386,26 @@ def _derive_diagnosis_metadata(
     }
 
 
+def _resolve_stored_image_path(image_rel_path: Optional[str]) -> Optional[Path]:
+    """Safely resolve a stored relative upload path inside uploads_root if the file exists."""
+    cleaned = str(image_rel_path or "").strip()
+    if not cleaned:
+        return None
+    uploads_root = get_uploads_dir().resolve()
+    try:
+        candidate = (uploads_root / cleaned).resolve()
+        if not candidate.is_relative_to(uploads_root):
+            return None
+    except (OSError, ValueError):
+        return None
+    return candidate if candidate.is_file() else None
+
+
 def _diagnosis_record_to_summary(
     record: DiagnosisRecord,
     created_at_epoch: Any = None,
 ) -> DiagnosisHistorySummaryItem:
-    has_image = bool(record.image_url)
+    has_image = _resolve_stored_image_path(record.image_url) is not None
     lang = record.language if record.language in {"en", "hi", "te"} else "en"
     return DiagnosisHistorySummaryItem(
         id=str(record.diagnosis_id),
@@ -908,11 +923,7 @@ class FarmerDataService:
             )
         if row is None or not row[0]:
             return None
-        uploads_root = get_uploads_dir().resolve()
-        candidate = (uploads_root / str(row[0])).resolve()
-        if not str(candidate).startswith(str(uploads_root)) or not candidate.is_file():
-            return None
-        return candidate
+        return _resolve_stored_image_path(str(row[0]))
 
 
 farmer_data_service = FarmerDataService()

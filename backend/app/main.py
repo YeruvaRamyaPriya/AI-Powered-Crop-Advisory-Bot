@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 import sys
+from typing import Any
 
 # Set before importing FAISS and PyTorch to avoid OpenMP conflicts and keep RAM/CPU usage low.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -15,6 +16,7 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.routes.chat_routes import router as chat_router
 from app.routes.disease_routes import router as disease_router
@@ -35,24 +37,67 @@ DEFAULT_DEV_CORS_ORIGINS = [
 ]
 
 
+def _normalize_cors_origin(raw_origin: str) -> str:
+    return raw_origin.strip().strip("\"'").rstrip("/")
+
+
 def get_cors_allowed_origins() -> list[str]:
     """
     Resolve explicit CORS origins from environment variables.
     - Never permits unrestricted wildcard '*' in production (or by default).
+    - Strips accidental whitespace, surrounding quotes, and trailing slashes.
     - Falls back to standard local Vite/React origins only when ENVIRONMENT != production.
     """
     env_mode = os.getenv("ENVIRONMENT", "development").strip().lower()
     raw = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
     if raw:
-        origins = [
-            origin.strip().rstrip("/")
-            for origin in raw.split(",")
-            if origin.strip() and origin.strip() != "*"
-        ]
+        origins: list[str] = []
+        for entry in raw.split(","):
+            normalized = _normalize_cors_origin(entry)
+            if normalized and normalized != "*" and normalized not in origins:
+                origins.append(normalized)
         return origins
     if env_mode == "production":
         return []
     return list(DEFAULT_DEV_CORS_ORIGINS)
+
+
+class _SafeErrorMiddleware:
+    """
+    Pure ASGI middleware registered *inside* CORSMiddleware so unhandled 500
+    responses remain inside CORS wrapping and always carry Access-Control-Allow-Origin.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        response_started = False
+
+        async def _send_wrapper(message: Any) -> None:
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send_wrapper)
+        except Exception as exc:
+            logger.exception("Unhandled server error (%s).", type(exc).__name__)
+            if response_started:
+                raise
+            response = JSONResponse(
+                status_code=500,
+                content={
+                    "success": False,
+                    "error": "internal_server_error",
+                    "message": "An unexpected server error occurred.",
+                },
+            )
+            await response(scope, receive, send)
 
 
 def _configure_cpu_threads() -> None:
@@ -103,6 +148,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Middleware wraps in reverse order of registration:
+# CORSMiddleware (outer) -> _SafeErrorMiddleware (inner) -> FastAPI exception/router stack.
+app.add_middleware(_SafeErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_allowed_origins(),

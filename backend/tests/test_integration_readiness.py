@@ -80,8 +80,59 @@ def test_cors_allows_local_vite_and_blocks_wildcard_or_untrusted_origins(monkeyp
     monkeypatch.delenv("CORS_ALLOWED_ORIGINS", raising=False)
     assert get_cors_allowed_origins() == []
 
-    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*, https://app.krishimitra.example/")
-    assert get_cors_allowed_origins() == ["https://app.krishimitra.example"]
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", '*, "https://app.krishimitra.example/", \'https://ai-chatbot-nine-blue-59.vercel.app/\'')
+    assert get_cors_allowed_origins() == [
+        "https://app.krishimitra.example",
+        "https://ai-chatbot-nine-blue-59.vercel.app",
+    ]
+
+
+def test_cors_preflight_and_unhandled_500_include_vercel_origin_header(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+    from app.main import _SafeErrorMiddleware
+
+    vercel_origin = "https://ai-chatbot-nine-blue-59.vercel.app"
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", vercel_origin)
+    allowed = get_cors_allowed_origins()
+    assert allowed == [vercel_origin]
+
+    probe_app = FastAPI()
+    probe_app.add_middleware(_SafeErrorMiddleware)
+    probe_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept", "Authorization"],
+    )
+
+    @probe_app.get("/api/auth/me")
+    def _me():
+        return {"ok": True}
+
+    @probe_app.get("/api/boom")
+    def _boom():
+        raise RuntimeError("sensitive internal detail")
+
+    probe_client = TestClient(probe_app, raise_server_exceptions=False)
+    preflight = probe_client.options(
+        "/api/auth/me",
+        headers={
+            "Origin": vercel_origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Authorization, Content-Type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == vercel_origin
+
+    err_res = probe_client.get("/api/boom", headers={"Origin": vercel_origin})
+    assert err_res.status_code == 500
+    assert err_res.headers.get("access-control-allow-origin") == vercel_origin
+    assert "sensitive internal detail" not in err_res.text
+    assert err_res.json()["error"] == "internal_server_error"
 
 
 def test_lifespan_skips_eager_ai_model_loading_and_caps_cpu_threads(monkeypatch):
