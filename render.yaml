@@ -26,3 +26,18 @@ services:
         value: "false"
       - key: MALLOC_ARENA_MAX
         value: "2"
+services:
+  - type: web
+    name: krishimitra-ai-backend
+    # All your existing backend configuration
+
+  - type: web
+    name: krishimitra-ai-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
