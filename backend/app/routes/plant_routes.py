@@ -1,3 +1,5 @@
+import time
+
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 
@@ -10,6 +12,7 @@ from app.schemas.plant_schema import (
     PlantPartHint,
 )
 from app.services.image_validation_service import ImageValidationError
+from app.services.metrics_service import get_model_mode_label, metrics_registry
 from app.services.plant_identification_service import PlantIdentificationService
 
 router = APIRouter(prefix="/api/plant", tags=["Plant Identification"])
@@ -59,14 +62,28 @@ async def identify_plant(
         description="Optional additional photos of the same plant (e.g., whole plant + close leaf)",
     ),
 ):
+    start = time.perf_counter()
+    model_mode = get_model_mode_label(plant_identification_service.classifier)
     try:
-        return await plant_identification_service.identify_plant(
+        result = await plant_identification_service.identify_plant(
             file=file,
             plant_part=plant_part,
             top_k=3,
             additional_files=additional_files,
         )
+        outcome = result.status if result.status in {"identified", "low_confidence", "model_not_ready"} else "error"
+        metrics_registry.record_plant_identification(
+            outcome=outcome,
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
+        return result
     except ImageValidationError as exc:
+        metrics_registry.record_plant_identification(
+            outcome="invalid_image",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=exc.status_code,
             content=ErrorResponse(
@@ -76,6 +93,11 @@ async def identify_plant(
             ).model_dump(),
         )
     except ModelNotIntegratedError as exc:
+        metrics_registry.record_plant_identification(
+            outcome="model_not_ready",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=503,
             content=PlantModelNotReadyResponse(
@@ -86,6 +108,11 @@ async def identify_plant(
             ).model_dump(),
         )
     except Exception as exc:
+        metrics_registry.record_plant_identification(
+            outcome="error",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=500,
             content=ErrorResponse(

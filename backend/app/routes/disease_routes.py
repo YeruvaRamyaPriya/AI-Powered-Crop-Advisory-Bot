@@ -1,3 +1,4 @@
+import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, File, Form, UploadFile
@@ -20,7 +21,17 @@ from app.schemas.disease_schema import (
 from app.schemas.plant_schema import PlantModelNotReadyResponse, PlantPartHint
 from app.services.disease_detection_service import DiseaseDetectionService
 from app.services.image_validation_service import ImageValidationError
+from app.services.metrics_service import get_model_mode_label, metrics_registry
 from app.services.weather_service import WeatherService
+
+_DISEASE_STATUS_TO_METRIC = {
+    "healthy_detected": "healthy",
+    "detected": "diseased",
+    "uncertain_disease": "uncertain",
+    "plant_identification_uncertain": "plant_uncertain",
+    "unsupported_crop": "unsupported_crop",
+    "model_not_ready": "model_not_ready",
+}
 
 router = APIRouter(prefix="/api/disease", tags=["Plant Disease Detection"])
 
@@ -95,8 +106,10 @@ async def detect_plant_disease(
         description="Optional farmer-observed symptom notes (e.g., 'white powdery spots on leaf') used to refine advisory",
     ),
 ):
+    start = time.perf_counter()
+    model_mode = get_model_mode_label(disease_detection_service.disease_classifier)
     try:
-        return await disease_detection_service.detect_disease(
+        result = await disease_detection_service.detect_disease(
             file=file,
             plant_part=plant_part,
             language=language,
@@ -109,7 +122,18 @@ async def detect_plant_disease(
             farmer_confirmed_crop=farmer_confirmed_crop,
             observed_symptoms=observed_symptoms,
         )
+        metrics_registry.record_disease_detection(
+            outcome=_DISEASE_STATUS_TO_METRIC.get(result.status, "error"),
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
+        return result
     except ImageValidationError as exc:
+        metrics_registry.record_disease_detection(
+            outcome="invalid_image",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=exc.status_code,
             content=DiseaseErrorResponse(
@@ -119,6 +143,11 @@ async def detect_plant_disease(
             ).model_dump(),
         )
     except ModelNotIntegratedError as exc:
+        metrics_registry.record_disease_detection(
+            outcome="model_not_ready",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=503,
             content=PlantModelNotReadyResponse(
@@ -129,6 +158,11 @@ async def detect_plant_disease(
             ).model_dump(),
         )
     except DiseaseModelNotReadyError as exc:
+        metrics_registry.record_disease_detection(
+            outcome="model_not_ready",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=503,
             content=DiseaseModelNotReadyResponse(
@@ -140,6 +174,11 @@ async def detect_plant_disease(
             ).model_dump(),
         )
     except Exception as exc:
+        metrics_registry.record_disease_detection(
+            outcome="error",
+            model_mode=model_mode,
+            duration_seconds=time.perf_counter() - start,
+        )
         return JSONResponse(
             status_code=500,
             content=DiseaseErrorResponse(

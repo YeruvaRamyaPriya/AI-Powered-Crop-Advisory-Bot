@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 import sys
+import time
 from typing import Any
 
 # Set before importing PyTorch to avoid OpenMP conflicts and keep RAM/CPU usage low.
@@ -23,7 +24,9 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 from app.routes.chat_routes import router as chat_router
 from app.routes.disease_routes import router as disease_router
+from app.routes.metrics_routes import router as metrics_router
 from app.routes.plant_routes import router as plant_router
+from app.services.metrics_service import metrics_registry
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +63,43 @@ def get_cors_allowed_origins() -> list[str]:
     if env_mode == "production":
         return []
     return list(DEFAULT_DEV_CORS_ORIGINS)
+
+
+class _MetricsMiddleware:
+    """
+    Pure ASGI middleware registered *inside* _SafeErrorMiddleware so unhandled 500s
+    are counted accurately while still receiving JSON error handling and CORS headers.
+    Uses FastAPI's matched route template (never raw paths) to keep label cardinality low.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http" or scope.get("path") == "/metrics":
+            await self.app(scope, receive, send)
+            return
+
+        method = scope.get("method", "OTHER")
+        status_code = 500
+        start = time.perf_counter()
+        metrics_registry.inc_in_flight()
+
+        async def _send_wrapper(message: Any) -> None:
+            nonlocal status_code
+            if message.get("type") == "http.response.start":
+                status_code = int(message.get("status", 500))
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send_wrapper)
+        finally:
+            elapsed = time.perf_counter() - start
+            metrics_registry.dec_in_flight()
+            route = scope.get("route")
+            route_path = getattr(route, "path", None) or "unmatched"
+            if route_path != "/metrics":
+                metrics_registry.observe_http_request(method, route_path, status_code, elapsed)
 
 
 class _SafeErrorMiddleware:
@@ -142,7 +182,8 @@ app = FastAPI(
 )
 
 # Middleware wraps in reverse order of registration:
-# CORSMiddleware (outer) -> _SafeErrorMiddleware (inner) -> FastAPI exception/router stack.
+# CORSMiddleware (outer) -> _SafeErrorMiddleware -> _MetricsMiddleware (inner) -> FastAPI routers.
+app.add_middleware(_MetricsMiddleware)
 app.add_middleware(_SafeErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -169,6 +210,7 @@ app.include_router(products_router)
 app.include_router(plant_router)
 app.include_router(disease_router)
 app.include_router(chat_router)
+app.include_router(metrics_router)
 
 
 @app.get("/")
